@@ -1,0 +1,557 @@
+[gd_scene format=3]
+
+[sub_resource type="CapsuleShape3D" id="pelvis0"]
+radius = 0.14
+height = 0.35
+
+[sub_resource type="CapsuleShape3D" id="spine_010"]
+radius = 0.125
+height = 0.325
+
+[sub_resource type="CapsuleShape3D" id="spine_020"]
+radius = 0.14
+height = 0.35
+
+[sub_resource type="CapsuleShape3D" id="spine_030"]
+radius = 0.155
+height = 0.385
+
+[sub_resource type="CapsuleShape3D" id="spine_031"]
+radius = 0.07
+height = 0.3
+
+[sub_resource type="CapsuleShape3D" id="neck_010"]
+radius = 0.07
+height = 0.19
+
+[sub_resource type="CapsuleShape3D" id="head0"]
+radius = 0.09
+height = 0.27
+
+[sub_resource type="CapsuleShape3D" id="clavicle_l0"]
+radius = 0.07
+height = 0.275
+
+[sub_resource type="CapsuleShape3D" id="upperarm_l0"]
+radius = 0.06
+height = 0.35
+
+[sub_resource type="CapsuleShape3D" id="lowerarm_l0"]
+radius = 0.045
+height = 0.3
+
+[sub_resource type="BoxShape3D" id="hand_l0"]
+size = Vector3(0.16, 0.11, 0.07)
+
+[sub_resource type="CapsuleShape3D" id="thigh_l0"]
+radius = 0.09
+height = 0.505
+
+[sub_resource type="CapsuleShape3D" id="calf_l0"]
+radius = 0.07
+height = 0.455
+
+[sub_resource type="BoxShape3D" id="foot_l0"]
+size = Vector3(0.12, 0.12, 0.28)
+
+[sub_resource type="CapsuleShape3D" id="clavicle_r0"]
+radius = 0.07
+height = 0.275
+
+[sub_resource type="CapsuleShape3D" id="upperarm_r0"]
+radius = 0.06
+height = 0.35
+
+[sub_resource type="CapsuleShape3D" id="lowerarm_r0"]
+radius = 0.045
+height = 0.3
+
+[sub_resource type="BoxShape3D" id="hand_r0"]
+size = Vector3(0.16, 0.11, 0.07)
+
+[sub_resource type="CapsuleShape3D" id="thigh_r0"]
+radius = 0.09
+height = 0.505
+
+[sub_resource type="CapsuleShape3D" id="calf_r0"]
+radius = 0.07
+height = 0.455
+
+[sub_resource type="BoxShape3D" id="foot_r0"]
+size = Vector3(0.12, 0.12, 0.28)
+
+[node name="ALSPhysics" type="PhysicalBoneSimulator3D"]
+active = false
+
+[node name="pelvis" type="PhysicalBone3D" parent="."]
+bone_name = "pelvis"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.005, 0, -0.005)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.005, -0, 0.005)
+mass = 14.224
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+
+[node name="Shape1" type="CollisionShape3D" parent="pelvis"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, 0)
+shape = SubResource("pelvis0")
+
+[node name="spine_01" type="PhysicalBone3D" parent="."]
+bone_name = "spine_01"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.045, 0, -0.01)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.045, -0, 0.01)
+mass = 10.677
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = -15.0
+joint_constraints/x/angular_limit_upper = 15.0
+joint_constraints/y/angular_limit_lower = -15.0
+joint_constraints/y/angular_limit_upper = 15.0
+joint_constraints/z/angular_limit_lower = -10.0
+joint_constraints/z/angular_limit_upper = 10.0
+
+[node name="Shape1" type="CollisionShape3D" parent="spine_01"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, 0)
+shape = SubResource("spine_010")
+
+[node name="spine_02" type="PhysicalBone3D" parent="."]
+bone_name = "spine_02"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0, -0, -0)
+mass = 14.224
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = -15.0
+joint_constraints/x/angular_limit_upper = 15.0
+joint_constraints/y/angular_limit_lower = -15.0
+joint_constraints/y/angular_limit_upper = 15.0
+joint_constraints/z/angular_limit_lower = -10.0
+joint_constraints/z/angular_limit_upper = 10.0
+
+[node name="Shape1" type="CollisionShape3D" parent="spine_02"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, 0)
+shape = SubResource("spine_020")
+
+[node name="spine_03" type="PhysicalBone3D" parent="."]
+bone_name = "spine_03"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.01, 0, -0.015)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01, -0, 0.015)
+mass = 22.643
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = -15.0
+joint_constraints/x/angular_limit_upper = 15.0
+joint_constraints/y/angular_limit_lower = -15.0
+joint_constraints/y/angular_limit_upper = 15.0
+joint_constraints/z/angular_limit_lower = -10.0
+joint_constraints/z/angular_limit_upper = 10.0
+
+[node name="Shape1" type="CollisionShape3D" parent="spine_03"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, 0)
+shape = SubResource("spine_030")
+
+[node name="Shape2" type="CollisionShape3D" parent="spine_03"]
+position = Vector3(0.115, 0, -0.035)
+rotation_order = 2
+rotation = Vector3(0, -0, 0)
+shape = SubResource("spine_031")
+
+[node name="neck_01" type="PhysicalBone3D" parent="."]
+bone_name = "neck_01"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.03, 0, 0)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03, -0, -0)
+mass = 1.986
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = -40.0
+joint_constraints/x/angular_limit_upper = 40.0
+joint_constraints/y/angular_limit_lower = -25.0
+joint_constraints/y/angular_limit_upper = 25.0
+
+[node name="Shape1" type="CollisionShape3D" parent="neck_01"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, 1.570796)
+shape = SubResource("neck_010")
+
+[node name="head" type="PhysicalBone3D" parent="."]
+bone_name = "head"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0, 0.03)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.05, -0, -0.03)
+mass = 4.809
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = -40.0
+joint_constraints/x/angular_limit_upper = 40.0
+joint_constraints/y/angular_limit_lower = -15.0
+joint_constraints/y/angular_limit_upper = 15.0
+joint_constraints/z/angular_limit_lower = -25.0
+joint_constraints/z/angular_limit_upper = 25.0
+
+[node name="Shape1" type="CollisionShape3D" parent="head"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, 0.6108652, 1.570796)
+shape = SubResource("head0")
+
+[node name="clavicle_l" type="PhysicalBone3D" parent="."]
+bone_name = "clavicle_l"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, -0.015, 0)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.08, 0.015, -0)
+mass = 3.163
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = 1
+joint_constraints/x/angular_limit_upper = 1
+joint_constraints/y/angular_limit_lower = -6.0
+joint_constraints/y/angular_limit_upper = 34.0
+joint_constraints/z/angular_limit_lower = -25.0
+joint_constraints/z/angular_limit_upper = 15.0
+
+[node name="Shape1" type="CollisionShape3D" parent="clavicle_l"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, -1.570796)
+shape = SubResource("clavicle_l0")
+
+[node name="upperarm_l" type="PhysicalBone3D" parent="."]
+bone_name = "upperarm_l"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0, 0)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, -0, -0)
+mass = 3.155
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = -16.0
+joint_constraints/x/angular_limit_upper = 34.0
+joint_constraints/y/angular_limit_lower = -63.0
+joint_constraints/y/angular_limit_upper = 37.0
+joint_constraints/z/angular_limit_lower = -42.0
+joint_constraints/z/angular_limit_upper = 38.0
+
+[node name="Shape1" type="CollisionShape3D" parent="upperarm_l"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, -1.570796)
+shape = SubResource("upperarm_l0")
+
+[node name="lowerarm_l" type="PhysicalBone3D" parent="."]
+bone_name = "lowerarm_l"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.115, 0, 0)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.115, -0, -0)
+mass = 1.546
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = 4
+joint_constraints/x/angular_limit_upper = 4
+joint_constraints/y/angular_limit_lower = -25.0
+joint_constraints/y/angular_limit_upper = 75.0
+joint_constraints/z/angular_limit_lower = 1
+joint_constraints/z/angular_limit_upper = 1
+
+[node name="Shape1" type="CollisionShape3D" parent="lowerarm_l"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, -1.570796)
+shape = SubResource("lowerarm_l0")
+
+[node name="hand_l" type="PhysicalBone3D" parent="."]
+bone_name = "hand_l"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0, -0.01)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.05, -0, 0.01)
+mass = 1.109
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/y/angular_limit_lower = -35.0
+joint_constraints/y/angular_limit_upper = 35.0
+joint_constraints/z/angular_limit_lower = -25.0
+joint_constraints/z/angular_limit_upper = 25.0
+
+[node name="Shape1" type="CollisionShape3D" parent="hand_l"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, 0.1745329, 0.08726646)
+shape = SubResource("hand_l0")
+
+[node name="thigh_l" type="PhysicalBone3D" parent="."]
+bone_name = "thigh_l"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.21, 0, 0)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.21, -0, -0)
+mass = 10.191
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = -28.0
+joint_constraints/x/angular_limit_upper = 2.0
+joint_constraints/y/angular_limit_lower = -109.0
+joint_constraints/y/angular_limit_upper = 21.0
+joint_constraints/z/angular_limit_lower = -28.0
+joint_constraints/z/angular_limit_upper = 12.0
+
+[node name="Shape1" type="CollisionShape3D" parent="thigh_l"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, -1.570796)
+shape = SubResource("thigh_l0")
+
+[node name="calf_l" type="PhysicalBone3D" parent="."]
+bone_name = "calf_l"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.195, -0.005, 0)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.195, 0.005, -0)
+mass = 5.657
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = -7
+joint_constraints/x/angular_limit_upper = -7
+joint_constraints/y/angular_limit_lower = -6.0
+joint_constraints/y/angular_limit_upper = 114.0
+joint_constraints/z/angular_limit_lower = 9
+joint_constraints/z/angular_limit_upper = 9
+
+[node name="Shape1" type="CollisionShape3D" parent="calf_l"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, 1.570796)
+shape = SubResource("calf_l0")
+
+[node name="foot_l" type="PhysicalBone3D" parent="."]
+bone_name = "foot_l"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.07, -0.005, 0.075)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.07, 0.005, -0.075)
+mass = 3.629
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = -2
+joint_constraints/x/angular_limit_upper = -2
+joint_constraints/y/angular_limit_lower = -10.0
+joint_constraints/y/angular_limit_upper = 60.0
+joint_constraints/z/angular_limit_lower = -14.0
+joint_constraints/z/angular_limit_upper = 16.0
+
+[node name="Shape1" type="CollisionShape3D" parent="foot_l"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, 0)
+shape = SubResource("foot_l0")
+
+[node name="clavicle_r" type="PhysicalBone3D" parent="."]
+bone_name = "clavicle_r"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.08, 0.015, 0)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, -0.015, -0)
+mass = 3.163
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = 1
+joint_constraints/x/angular_limit_upper = 1
+joint_constraints/y/angular_limit_lower = -6.0
+joint_constraints/y/angular_limit_upper = 34.0
+joint_constraints/z/angular_limit_lower = -25.0
+joint_constraints/z/angular_limit_upper = 15.0
+
+[node name="Shape1" type="CollisionShape3D" parent="clavicle_r"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, 1.570796)
+shape = SubResource("clavicle_r0")
+
+[node name="upperarm_r" type="PhysicalBone3D" parent="."]
+bone_name = "upperarm_r"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 0, 0)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, -0, -0)
+mass = 3.155
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = -16.0
+joint_constraints/x/angular_limit_upper = 34.0
+joint_constraints/y/angular_limit_lower = -63.0
+joint_constraints/y/angular_limit_upper = 37.0
+joint_constraints/z/angular_limit_lower = -42.0
+joint_constraints/z/angular_limit_upper = 38.0
+
+[node name="Shape1" type="CollisionShape3D" parent="upperarm_r"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, 1.570796)
+shape = SubResource("upperarm_r0")
+
+[node name="lowerarm_r" type="PhysicalBone3D" parent="."]
+bone_name = "lowerarm_r"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.115, 0, 0)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.115, -0, -0)
+mass = 1.546
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = 4
+joint_constraints/x/angular_limit_upper = 4
+joint_constraints/y/angular_limit_lower = -25.0
+joint_constraints/y/angular_limit_upper = 75.0
+joint_constraints/z/angular_limit_lower = 1
+joint_constraints/z/angular_limit_upper = 1
+
+[node name="Shape1" type="CollisionShape3D" parent="lowerarm_r"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, 1.570796)
+shape = SubResource("lowerarm_r0")
+
+[node name="hand_r" type="PhysicalBone3D" parent="."]
+bone_name = "hand_r"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.05, 0, 0.01)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, -0, -0.01)
+mass = 1.109
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/y/angular_limit_lower = -35.0
+joint_constraints/y/angular_limit_upper = 35.0
+joint_constraints/z/angular_limit_lower = -25.0
+joint_constraints/z/angular_limit_upper = 25.0
+
+[node name="Shape1" type="CollisionShape3D" parent="hand_r"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, 0.1745329, 0.08726646)
+shape = SubResource("hand_r0")
+
+[node name="thigh_r" type="PhysicalBone3D" parent="."]
+bone_name = "thigh_r"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.21, 0, 0)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.21, -0, -0)
+mass = 10.191
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = -28.0
+joint_constraints/x/angular_limit_upper = 2.0
+joint_constraints/y/angular_limit_lower = -109.0
+joint_constraints/y/angular_limit_upper = 21.0
+joint_constraints/z/angular_limit_lower = -28.0
+joint_constraints/z/angular_limit_upper = 12.0
+
+[node name="Shape1" type="CollisionShape3D" parent="thigh_r"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, 1.570796)
+shape = SubResource("thigh_r0")
+
+[node name="calf_r" type="PhysicalBone3D" parent="."]
+bone_name = "calf_r"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.195, 0.005, 0)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.195, -0.005, -0)
+mass = 5.657
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = -7
+joint_constraints/x/angular_limit_upper = -7
+joint_constraints/y/angular_limit_lower = -6.0
+joint_constraints/y/angular_limit_upper = 114.0
+joint_constraints/z/angular_limit_lower = 9
+joint_constraints/z/angular_limit_upper = 9
+
+[node name="Shape1" type="CollisionShape3D" parent="calf_r"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, -1.570796)
+shape = SubResource("calf_r0")
+
+[node name="foot_r" type="PhysicalBone3D" parent="."]
+bone_name = "foot_r"
+body_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.07, 0.005, -0.075)
+joint_offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.07, -0.005, 0.075)
+mass = 3.629
+angular_damp = 2.2
+linear_damp = 0.15
+friction = 0.7
+collision_layer = 4
+collision_mask = 5
+joint_type = 5
+joint_constraints/x/angular_limit_lower = -2
+joint_constraints/x/angular_limit_upper = -2
+joint_constraints/y/angular_limit_lower = -10.0
+joint_constraints/y/angular_limit_upper = 60.0
+joint_constraints/z/angular_limit_lower = -14.0
+joint_constraints/z/angular_limit_upper = 16.0
+
+[node name="Shape1" type="CollisionShape3D" parent="foot_r"]
+position = Vector3(0, 0, 0)
+rotation_order = 2
+rotation = Vector3(0, -0, 0)
+shape = SubResource("foot_r0")

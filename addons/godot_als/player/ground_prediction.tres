@@ -1,0 +1,6 @@
+[gd_resource type="Curve" format=3]
+
+[resource]
+resource_name = "CF_Als_GroundPredictionAmount"
+_data = [Vector2(0, 1), -2.066087, -2.066088, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 2

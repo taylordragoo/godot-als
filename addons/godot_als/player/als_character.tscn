@@ -1,0 +1,83 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://addons/godot_als/player/als_character.gd" id="1"]
+[ext_resource type="PackedScene" path="res://addons/godot_als/character/als_character.glb" id="2"]
+[ext_resource type="Script" path="res://addons/godot_als/player/locomotion.gd" id="3"]
+[ext_resource type="Script" path="res://addons/godot_als/player/feet.gd" id="4"]
+
+[ext_resource type="Script" path="res://addons/godot_als/player/traversal.gd" id="6"]
+[ext_resource type="Script" path="res://addons/godot_als/player/ragdoll.gd" id="7"]
+[ext_resource type="PackedScene" path="res://addons/godot_als/player/rifle.tscn" id="8"]
+
+[ext_resource type="Script" path="res://addons/godot_als/player/pistol_overlay.gd" id="pistol"]
+[ext_resource type="PackedScene" path="res://addons/godot_als/character/overlays/Pistol.glb" id="pistol_mesh"]
+
+[ext_resource type="Script" path="res://addons/godot_als/player/carry_overlay.gd" id="carry_overlay"]
+[ext_resource type="PackedScene" path="res://addons/godot_als/character/overlays/Torch.glb" id="torch_mesh"]
+[ext_resource type="PackedScene" path="res://addons/godot_als/character/overlays/Box.glb" id="box_mesh"]
+[ext_resource type="PackedScene" path="res://addons/godot_als/character/overlays/Bow.glb" id="bow_mesh"]
+[ext_resource type="PackedScene" path="res://addons/godot_als/character/overlays/Binoculars.glb" id="binoculars_mesh"]
+
+[sub_resource type="CapsuleShape3D" id="Capsule"]
+resource_local_to_scene = true
+radius = 0.32
+height = 1.82
+
+[node name="ALSCharacter" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 9
+floor_snap_length = 0.26
+script = ExtResource("1")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.91, 0)
+shape = SubResource("Capsule")
+
+[node name="Model" parent="." instance=ExtResource("2")]
+
+[node name="Ragdoll" type="Node" parent="."]
+script = ExtResource("7")
+
+[node name="Locomotion" type="AnimationTree" parent="."]
+root_node = NodePath("../Model")
+anim_player = NodePath("../Model/AnimationPlayer")
+script = ExtResource("3")
+
+[node name="Traversal" type="Node" parent="."]
+script = ExtResource("6")
+
+[node name="Feet" type="Node" parent="."]
+script = ExtResource("4")
+
+[node name="Rifle" parent="." instance=ExtResource("8")]
+
+[node name="Pistol" type="BoneAttachment3D" parent="."]
+visible = false
+use_external_skeleton = true
+external_skeleton = NodePath("../Model/ALS/Skeleton3D")
+bone_name = "hand_r"
+script = ExtResource("pistol")
+
+[node name="Prop" parent="Pistol" instance=ExtResource("pistol_mesh")]
+
+[node name="CarryOverlay" type="BoneAttachment3D" parent="."]
+visible = false
+use_external_skeleton = true
+external_skeleton = NodePath("../Model/ALS/Skeleton3D")
+bone_name = "hand_l"
+script = ExtResource("carry_overlay")
+
+[node name="Prop" type="Node3D" parent="CarryOverlay"]
+visible = false
+
+[node name="Torch" parent="CarryOverlay/Prop" instance=ExtResource("torch_mesh")]
+visible = false
+
+[node name="Box" parent="CarryOverlay/Prop" instance=ExtResource("box_mesh")]
+visible = false
+
+[node name="Bow" parent="CarryOverlay/Prop" instance=ExtResource("bow_mesh")]
+visible = false
+
+[node name="Binoculars" parent="CarryOverlay/Prop" instance=ExtResource("binoculars_mesh")]
+visible = false

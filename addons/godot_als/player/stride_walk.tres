@@ -1,0 +1,7 @@
+[gd_resource type="Curve" format=3]
+
+[resource]
+resource_name = "CF_Als_StrideBlendAmount_Walk"
+_limits = [0.0, 1.0, 0.0, 1.5]
+_data = [Vector2(0, 0.2), 0.0, 0.0, 0, 0, Vector2(0.583, 0.55), 1.2879, 1.2879, 0, 0, Vector2(1.5, 1), 0.0, 0.0, 0, 0]
+point_count = 3

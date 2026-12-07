@@ -1,0 +1,7 @@
+[gd_resource type="CameraAttributesPractical" load_steps=1 format=3]
+
+[resource]
+auto_exposure_enabled = true
+exposure_multiplier = 1.0
+auto_exposure_min_sensitivity = 0.0976562
+auto_exposure_max_sensitivity = 1.04858e+08

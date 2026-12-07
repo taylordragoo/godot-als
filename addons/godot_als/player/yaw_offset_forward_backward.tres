@@ -1,0 +1,7 @@
+[gd_resource type="Curve" format=3]
+
+[resource]
+resource_name = "CF_Als_RotationYawOffset_ForwardBackward"
+_limits = [-60.0, 60.0, -180.0, 180.0]
+_data = [Vector2(-180, 0), 0.0, 1.0, 1, 1, Vector2(-120, 60), 1.0, -2.0, 1, 1, Vector2(-60, -60), -2.0, 1.0, 1, 1, Vector2(60, 60), 1.0, -2.0, 1, 1, Vector2(120, -60), -2.0, 1.0, 1, 1, Vector2(180, 0), 1.0, 0.0, 1, 1]
+point_count = 6

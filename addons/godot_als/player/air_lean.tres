@@ -1,0 +1,7 @@
+[gd_resource type="Curve" format=3]
+
+[resource]
+resource_name = "CF_Als_LeanAmount_Air"
+_limits = [-1.1, 1.0, -40.0, 0.0]
+_data = [Vector2(-40, 0), 0.0, 0.0, 0, 0, Vector2(-32.776831, -0.122851), -0.0533, -0.0533, 0, 0, Vector2(-22.519309, -0.932240), -0.0466, -0.0466, 0, 0, Vector2(-12.475488, -0.794192), 0.0858, 0.0858, 0, 0, Vector2(0, 1), 0.0, 0.0, 0, 0]
+point_count = 5

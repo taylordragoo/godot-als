@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" load_steps=1 format=3]
+
+[resource]
+resource_name = "M_Als_Main"
+texture_filter = 5
+albedo_color = Color(1.0, 1.0, 1.0, 1.0)
+metallic = 0.0
+roughness = 1.0

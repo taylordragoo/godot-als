@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://addons/godot_als/character/overlays/Rifle.glb" id="1"]
+[ext_resource type="Script" path="res://addons/godot_als/player/rifle_overlay.gd" id="2"]
+
+[node name="Rifle" type="BoneAttachment3D"]
+visible = false
+use_external_skeleton = true
+external_skeleton = NodePath("../Model/ALS/Skeleton3D")
+bone_name = "hand_r"
+script = ExtResource("2")
+
+[node name="Prop" type="Node3D" parent="."]
+
+[node name="Mesh" parent="Prop" instance=ExtResource("1")]

@@ -1,0 +1,10 @@
+prototype_checker.png and prototype_grid.png: "Prototype Textures" 1.0 by Kenney (www.kenney.nl)
+https://opengameart.org/content/prototype-textures
+Licensed under CC0 1.0: http://creativecommons.org/publicdomain/zero/1.0/ (see Kenney_License.txt)
+prototype_checker.png is PNG/Light/texture_08.png and prototype_grid.png is PNG/Light/texture_02.png
+from the pack, renamed and otherwise unchanged.
+
+UE2GD uses them in place of Unreal's own grid materials, which are Epic's engine content:
+the template levels' floor (M_ProcGrid and its instances) gets the checker, laid on in world
+space every 2 m as Unreal lays its grid, and WorldGridMaterial and DefaultMaterial get the grid,
+on the mesh's UVs. Each is tinted to about the brightness of the Unreal material it stands in for.
