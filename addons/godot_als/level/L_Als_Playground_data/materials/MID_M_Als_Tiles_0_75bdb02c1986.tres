@@ -1,8 +1,8 @@
 [gd_resource type="ShaderMaterial" format=3 uid="uid://csvbxp6mpq2oa"]
 
-[ext_resource type="Texture2D" path="res://addons/godot_als/level/prototype/prototype_checker.png" id="1"]
-[ext_resource type="Texture2D" path="res://addons/godot_als/level/materials/T_Als_Tiles_N_mat_n.webp" id="2"]
-[ext_resource type="Texture2D" path="res://addons/godot_als/level/materials/T_Als_Tiles_M_mat.webp" id="3"]
+[ext_resource type="Texture2D" uid="uid://0cas7iao4aoi" path="res://addons/godot_als/level/prototype/prototype_checker.png" id="1"]
+[ext_resource type="Texture2D" uid="uid://dnxmunnpiopya" path="res://addons/godot_als/level/materials/T_Als_Tiles_N_mat_n.webp" id="2"]
+[ext_resource type="Texture2D" uid="uid://kn05yc51yvbe" path="res://addons/godot_als/level/materials/T_Als_Tiles_M_mat.webp" id="3"]
 
 [sub_resource type="Shader" id="Shader_1"]
 code = "// Written by UE2GD from /ALS/ALSExtras/Levels/L_Als_Playground (Unreal's material graph).

@@ -128,7 +128,6 @@ static func ensure() -> bool:
 	return changed
 
 
-## Reports the engine setting the ALS tuning assumes. Never changes the project.
 static func warn_if_not_jolt() -> void:
 	if ProjectSettings.get_setting("physics/3d/physics_engine", "") != "Jolt Physics":
 		push_warning("Godot ALS is tuned for Jolt Physics. Set Project Settings > Physics > 3D > Physics Engine to Jolt Physics.")

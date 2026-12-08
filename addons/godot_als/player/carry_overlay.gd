@@ -165,8 +165,6 @@ func suspend() -> void:
 	_outgoing_offsets.fill(Transform3D.IDENTITY)
 
 func apply_ground_pose() -> void:
-	# UE overlay minus Default at the same foot contact. Apply before terrain
-	# IK so stops, steps and slopes can still place each sole on the ground.
 	if not equipped and _mix >= 1.0:
 		return
 	if not _body.is_on_floor() or locomotion.is_standing_up():

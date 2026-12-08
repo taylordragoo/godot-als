@@ -12,6 +12,7 @@ var _gamepad_movement := false
 var _pad_hold_time := -1.0
 var _pad_roll_tap := false
 var _roll_camera_aim := 0.0
+var _unarmed_camera_blend := 0.0
 
 func _ready() -> void:
 	# Bindings the project is missing are added once, so the player works in a
@@ -84,6 +85,7 @@ func _clear_pad_gesture() -> void:
 func respawn() -> void:
 	_clear_pad_gesture()
 	_roll_camera_aim = 0.0
+	_unarmed_camera_blend = 0.0
 	overlay_menu.hide()
 	rig.pitch = deg_to_rad(-10)
 	rig.shoulder = 1.0
@@ -161,11 +163,14 @@ func _physics_process(delta: float) -> void:
 
 func _wants_aim() -> bool:
 	return controlled and Input.is_action_pressed(&"aim") and not locomotion.is_standing_up() and (
-			rifle.equipped or pistol.equipped or carry_overlay.can_aim)
+			not carry_overlay.equipped or carry_overlay.can_aim)
 
 func _camera_aim_weight(delta: float) -> float:
 	var pose_aim := maxf(rifle.aim_weight, maxf(pistol.aim_weight, carry_overlay.aim_weight))
 	var aiming := _wants_aim()
+	var unarmed := rig.unarmed and aiming and traversal.action == ALSTraversal.Action.NONE
+	_unarmed_camera_blend = move_toward(_unarmed_camera_blend, float(unarmed), delta / (0.25 if unarmed else 0.80))
+	pose_aim = maxf(pose_aim, smoothstep(0.0, 1.0, _unarmed_camera_blend))
 	# The roll lowers the prop. Keep the camera on held aim until the returning pose catches up.
 	if traversal.action == ALSTraversal.Action.ROLL and aiming:
 		_roll_camera_aim = move_toward(maxf(_roll_camera_aim, pose_aim), 1.0, delta / 0.2)
@@ -176,15 +181,18 @@ func _camera_aim_weight(delta: float) -> float:
 	return maxf(pose_aim, _roll_camera_aim)
 
 func _update_camera(delta: float) -> void:
+	rig.unarmed = current_overlay() == Overlay.DEFAULT
 	# The sprint override uses velocity framing too. Rifle aim blends over the selected framing.
 	var framing_mode := rotation_mode
 	if framing_mode == RotationMode.AIMING or traversal.action != ALSTraversal.Action.NONE or ragdoll.state != ALSRagdoll.State.INACTIVE:
 		framing_mode = desired_rotation_mode
 	rig.centered = framing_mode == RotationMode.VELOCITY_DIRECTION
 	if ragdoll.state == ALSRagdoll.State.SIMULATING:
+		_unarmed_camera_blend = 0.0
 		_roll_camera_aim = 0.0
 		rig.update_camera(delta, ragdoll.pelvis.global_position.y - global_position.y + 0.35)
 	elif ragdoll.state == ALSRagdoll.State.GETTING_UP or locomotion.is_standing_up():
+		_unarmed_camera_blend = 0.0
 		_roll_camera_aim = 0.0
 		var hips := feet.skeleton.to_global(feet.skeleton.get_bone_global_pose(feet.pelvis).origin)
 		var height := hips.y - global_position.y

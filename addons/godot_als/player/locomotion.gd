@@ -3,8 +3,12 @@ extends AnimationTree
 
 ## The visual rig faces +Z. The motor supplies velocity relative to the floor.
 const DIRECTIONS := ["forward", "backward", "left_forward", "right_forward", "left_backward", "right_backward"]
+# Movement sync-group priority when two directional players have equal weight.
+const STRIDE_LEADERS := ["left_backward", "backward", "left_forward", "right_forward", "right_backward", "forward"]
 const ROOT_TRACK := NodePath("ALS/Skeleton3D:root")
 const AIM_PIVOT_THRESHOLD := deg_to_rad(50)
+const HALF_TURN_BIAS := deg_to_rad(175.0) # ALS favors counterclockwise turns within 5 degrees of a reversal.
+const STANDING_TURN_RATE := 1.2
 const TURN_THRESHOLD := deg_to_rad(45)
 const HIP_SETTLE_TIME := 0.75 # ALS side-backward to side-forward transition.
 const YAW_FORWARD_BACKWARD := preload("res://addons/godot_als/player/yaw_offset_forward_backward.tres")
@@ -26,6 +30,7 @@ const ANIMATED_CROUCH_SPEED := 1.5
 const STOP_SPEED := 1.5 # ALS MovingSmoothSpeedThreshold in m/s when input is released.
 const STOP_START_TIME := 0.4
 const STOP_PLAY_RATE := 1.5
+const MOVE_BLEND_TIME := 0.2
 const STOP_BLEND_TIME := 0.2
 const STOP_TO_IDLE_TIME := 0.3
 const CROUCH_STOP_PLANT_TIME := 0.10
@@ -33,9 +38,14 @@ const CROUCH_STOP_IDLE_BLEND := 0.50
 const ROLL_TO_STANDING_TIME := 0.6
 # Frames from the ALS standing stop graph, in DIRECTIONS order at 30 fps.
 const PLANT_FRAMES := [[4, 4, 6, 7, 4, 7], [21, 21, 24, 23, 24, 21]]
+const RunDetail := preload("run_detail.gd")
+const ACCELERATION_LIBRARY := preload("res://addons/godot_als/character/run_acceleration.res")
+const ACCELERATION_DIRECTIONS := [&"forward", &"backward", &"left", &"right"]
+
 enum AirPhase { GROUNDED, TAKEOFF, FALLING, LANDING }
 enum Direction { FORWARD, BACKWARD, LEFT, RIGHT }
 
+@onready var motor: ALSCharacter = get_parent()
 @onready var model: Node3D = $"../Model"
 @onready var player: AnimationPlayer = $"../Model/AnimationPlayer"
 @onready var _fall_transition := FallTransition.new($"../Model/ALS/Skeleton3D")
@@ -63,9 +73,10 @@ var _traversal_exit_duration := 0.18
 var _traversal_exit_play_rate := 0.0
 var _mantle_blend_start := -1.0
 var _mantle_sprint_from := -1.0
-var _mantle_sprint_target := false
-var _mantle_sprint_progress := 0.0
-var _mantle_sprint_time := 0.0
+var _sprint_blend_from := 0.0
+var _sprint_target := false
+var _sprint_progress := 0.0
+var _sprint_time := 0.0
 var _blend_traversal_entry := false
 var _roll_recovery_left := 0.0
 var _blocked_roll_recovery := false
@@ -87,11 +98,15 @@ var turn_track := -1
 var _turn_root_start := Quaternion.IDENTITY
 var _turn_interrupted := false
 var phase := 0.0
+var _walk_run_phases: Dictionary[String, float] = {}
+var _crouch_phases: Dictionary[String, float] = {}
 var previous_speed := 0.0
 var local_direction := Vector3.BACK
 var jog_look_yaw := 0.0
+var _stride_direction_active := false
 var _velocity_blend := Vector4.ZERO # Forward, backward, left, right.
 var running_blend := 0.0
+@onready var _run_detail := RunDetail.new($"../Model/ALS/Skeleton3D")
 var stride_directions: Vector4:
 	get:
 		return _velocity_blend * (_stride_weight * (1.0 - _flight_weight))
@@ -106,13 +121,20 @@ var _variant_via := Vector4.ZERO
 var _via_duration := 0.0
 var _variant_time := 0.0
 var _variant_duration := 0.0
+var ground_turn_rate := 0.0
 var heading := PI
 var aiming := false
-var _smooth_view_target := PI
+var _smooth_yaw_target := PI
+var _velocity_yaw_target := PI
 var _stride_yaw_offset := 0.0
 var contacts := Vector2.ONE
 var foot_locks := Vector2.ONE
+var moving_smooth := false # ALS moving-foot release, including fast coasting after input ends.
+var _moving_lock_source := Vector2.ONE
+var _moving_lock_time := 0.0
 var _idle_time := 0.0
+var opening_support := -1
+var turn_entry_ik := 0.0
 var _stride_entry := 0.0
 var _stride_weight := 0.0
 var _stride_inputs: Array[Vector3] = [] # Stride length, gait, and sample age in seconds.
@@ -161,9 +183,11 @@ var _prediction_weight := 0.0
 var _air_lean := Vector2.ZERO
 var _fall_time := 0.0
 var _fall_mix := 0.0
-var _was_driven := false
+var has_movement_input := false
 var _pending_stop := false
+var _quick_stop_rate := 0.0
 var _stop_age := -1.0
+var _standing_stop_time := -1.0
 var _stop_weight := 0.0
 var stop_settle := Vector2.ZERO
 var _stop_interrupted := false
@@ -227,9 +251,18 @@ func _ready() -> void:
 	_land_length = player.get_animation(&"land_light").length
 	_mix("gaits", "walk_stride", "run_stride")
 	_mix("fast", "gaits", "sprint_lean")
+	player.add_animation_library(&"acceleration", ACCELERATION_LIBRARY)
+	for direction in ACCELERATION_DIRECTIONS:
+		_add_clip("accel_" + direction, "acceleration/" + direction)
+	_mix("accel_longitudinal", "accel_forward_time", "accel_backward_time")
+	_mix("accel_lateral", "accel_left_time", "accel_right_time")
+	_mix("accel_direction", "accel_longitudinal", "accel_lateral")
+	graph.add_node("run_detail", AnimationNodeAdd2.new())
+	graph.connect_node("run_detail", 0, "fast")
+	graph.connect_node("run_detail", 1, "accel_direction")
 	_plant_filter.filter_enabled = true
 	graph.add_node("plant_leg", _plant_filter)
-	graph.connect_node("plant_leg", 0, "fast")
+	graph.connect_node("plant_leg", 0, "run_detail")
 	graph.connect_node("plant_leg", 1, "plant_direction")
 	_mix("ground", "pistol_idle", "plant_leg")
 	_add_clip("crouch_idle", &"crouch_idle")
@@ -369,16 +402,19 @@ func _seek(node: String, time: float) -> void:
 	set("parameters/" + node + "_time/seek_request", time)
 
 func begin_traversal(clip: StringName, from_snapshot := false) -> void:
+	_reset_run_detail()
+	_standing_stop_time = -1.0
 	_mantle_blend_start = -1.0
 	traversal_clip = clip
-	_traversal_resume_phase = phase if not from_snapshot and air_phase == AirPhase.GROUNDED and _was_driven else -1.0
+	_traversal_resume_phase = phase if not from_snapshot and air_phase == AirPhase.GROUNDED and has_movement_input else -1.0
 	_mantle_sprint_from = -1.0
 	if not from_snapshot and clip != &"roll" and _traversal_resume_phase >= 0.0:
 		var approach_sprint: float = get("parameters/fast/blend_amount")
 		if approach_sprint > 0.0:
 			_mantle_sprint_from = approach_sprint
-			_mantle_sprint_target = true
-			_mantle_sprint_progress = 0.0
+			_sprint_blend_from = approach_sprint
+			_sprint_target = true
+			_sprint_progress = 0.0
 	_fall_transition.reset()
 	_blend_traversal_entry = from_snapshot or clip == &"roll"
 	if _blend_traversal_entry:
@@ -413,6 +449,7 @@ func end_moving_mantle(blend_start: float, duration: float, play_rate: float) ->
 	var approach_sprint: float = get("parameters/fast/blend_amount") if _mantle_sprint_from >= 0.0 else -1.0
 	end_traversal(duration, play_rate)
 	_mantle_sprint_from = approach_sprint
+	_sprint_blend_from = maxf(approach_sprint, 0.0)
 	_traversal_resume_phase = resume_phase
 	_mantle_blend_start = blend_start
 
@@ -427,7 +464,7 @@ func advance_traversal_entry_stride(delta: float, speed: float, sprint_amount: f
 	if _traversal_resume_phase >= 0.0 or (allow_opening and speed > 0.10):
 		if _mantle_sprint_from >= 0.0:
 			# The incoming sprint gait still evaluates during the montage blend-in.
-			sprint_amount = _blend_mantle_sprint(delta, true)
+			sprint_amount = _blend_sprint(delta, true)
 			_weight("fast", sprint_amount)
 			running = true
 		_advance_stride(delta, speed, sprint_amount, running, _traversal_resume_phase < 0.0)
@@ -467,7 +504,7 @@ func end_get_up(blend_out: float, play_rate: float) -> void:
 	_standing_up_weight = 1.0
 
 func update_pose(delta: float, velocity: Vector3, normalized_accel: Vector3, view_heading: float, travel_heading: float,
-		velocity_facing: bool, sprint_override: bool, driven: bool, grounded: bool, base_yaw: float, sprint_amount: float,
+		velocity_facing: bool, wants_sprint: bool, driven: bool, grounded: bool, base_yaw: float, sprint_amount: float,
 		launched: bool, landing_proximity: float, movable_floor := false, running_gait := false, sprinting_gait := false) -> void:
 	_stance_progress = move_toward(_stance_progress, float(crouched), delta / 0.35)
 	crouch_weight = smoothstep(0.0, 1.0, _stance_progress)
@@ -488,12 +525,15 @@ func update_pose(delta: float, velocity: Vector3, normalized_accel: Vector3, vie
 	if _blocked_roll_recovery:
 		_blocked_roll_recovery = grounded and speed < 0.10 and (_roll_recovery_left > 0.0 or is_stopping())
 		driven = driven and not _blocked_roll_recovery
-	# Keep the takeoff facing when a sprinter releases movement before touchdown.
+	# Keep sprint facing while the sprint control is held. Releasing it
+	# allows the idle turn to align the next stride with the view.
 	if grounded and (driven or velocity_facing):
-		_hold_sprint_facing = sprint_override
-	elif absf(angle_difference(_previous_view, view_heading)) > 0.0001:
+		_hold_sprint_facing = wants_sprint and velocity_facing
+	elif not wants_sprint or absf(angle_difference(_previous_view, view_heading)) > 0.0001:
 		_hold_sprint_facing = false
+	var previous_heading := heading
 	_update_facing(delta, speed, view_heading, travel_heading, velocity_facing, driven, grounded, base_yaw)
+	ground_turn_rate = absf(angle_difference(previous_heading + base_yaw, heading)) / delta if grounded else 0.0
 	jog_look_yaw = angle_difference(heading, travel_heading if velocity_facing else view_heading)
 	# Model +Z is forward and -X is right. The ALS grounded lean has a 0.2 s half-life.
 	var local_accel := Basis(Vector3.UP, -heading) * normalized_accel
@@ -507,11 +547,21 @@ func update_pose(delta: float, velocity: Vector3, normalized_accel: Vector3, vie
 	if is_exiting_mantle() and sprinting_gait and _mantle_sprint_from < 0.0:
 		_mantle_sprint_from = 0.0
 	var waiting_for_mantle_blend := _mantle_sprint_from >= 0.0 and traversal_time < _mantle_blend_start
+	var ordinary_ground := (grounded and air_phase == AirPhase.GROUNDED and not is_exiting_mantle()
+			and _mantle_sprint_from < 0.0 and _roll_stride_time < 0.0)
 	if _mantle_sprint_from >= 0.0:
 		sprint_amount = _mantle_sprint_from if waiting_for_mantle_blend else _update_mantle_sprint(
 				delta, sprint_amount, grounded and sprinting_gait, local_accel.z)
 	elif _roll_stride_time >= 0.0:
 		sprint_amount = _update_roll_stride(delta, sprint_amount, grounded and sprinting_gait, local_accel.z)
+	elif ordinary_ground:
+		var sprinting := sprinting_gait and driven
+		sprint_amount = _blend_sprint(delta, sprinting)
+		_update_standing_sprint_acceleration(delta, sprinting, local_accel.z)
+	elif not grounded:
+		_sprint_time = 0.0
+		_sprint_target = false
+		_sprint_acceleration = 0.0
 	_weight("sprint_push", clampf(_sprint_acceleration, 0.0, 1.0))
 	# The Movement sync group resumes its support marker on landing. A jump
 	# from rest enters the opening stride when it first reaches the floor.
@@ -522,11 +572,18 @@ func update_pose(delta: float, velocity: Vector3, normalized_accel: Vector3, vie
 		sprint_amount *= 1.0 - clampf(float(curves.get_meta("SprintBlock")), 0.0, 1.0)
 	var idle_roll_exit := _roll_recovery_left > 0.0 and not driven
 	var advancing := grounded and speed > 0.0 and (driven or not standing_impact) and not idle_roll_exit
-	var opening := _velocity_blend == Vector4.ZERO
+	var opening := not _stride_direction_active
+	var prior_direction := _direction
+	if not grounded or not driven or _stride_entry >= 1.0:
+		turn_entry_ik = move_toward(turn_entry_ik, 0.0, delta / STOP_BLEND_TIME)
 	if not advancing:
 		_stride_inputs.clear()
 	if grounded:
-		_update_stride_direction(delta, velocity, speed, view_heading, velocity_facing, first_step)
+		_update_stride_direction(delta, velocity, speed, view_heading, velocity_facing, first_step, driven)
+		if ordinary_ground:
+			# Only the forward direction contributes the sprint cycle. The
+			# lateral run samples still contribute PoseGait through a corner.
+			sprint_amount *= _velocity_blend.x / maxf(_velocity_blend.dot(Vector4.ONE), 0.00001)
 		if advancing:
 			if _traversal_resume_phase >= 0.0:
 				phase = _traversal_resume_phase
@@ -534,6 +591,9 @@ func update_pose(delta: float, velocity: Vector3, normalized_accel: Vector3, vie
 				_traversal_resume_phase = -1.0
 			if not waiting_for_mantle_blend:
 				_advance_stride(delta, speed, sprint_amount, running_gait, opening)
+		if opening and advancing and driven and is_zero_approx(_stride_weight) and not crouched and air_phase == AirPhase.GROUNDED:
+			opening_support = 0 if phase < 0.5 else 1
+			turn_entry_ik = float(velocity_facing and absf(angle_difference(heading, travel_heading)) > TURN_THRESHOLD)
 		_seek_stride_cycles()
 	_idle_time = fposmod(_idle_time + delta, player.get_animation(&"idle").length)
 	_seek("idle", _idle_time)
@@ -545,15 +605,27 @@ func update_pose(delta: float, velocity: Vector3, normalized_accel: Vector3, vie
 	_weight("gaits", running_blend)
 	_weight("fast", sprint_amount)
 	# ALS eases into Move over 0.2 s and stays there through a driven reversal.
-	var stride_target := 1.0 if grounded and driven and speed > 0.10 else smoothstep(0.02, 0.72, speed)
-	if idle_roll_exit:
+	var moving_under_input := grounded and driven and not is_zero_approx(speed)
+	var stride_target := 1.0 if moving_under_input else smoothstep(0.02, 0.72, speed)
+	if idle_roll_exit or (is_stopping() and _quick_stop_rate > 0.0 and not driven):
 		stride_target = 0.0
-	_stride_entry = move_toward(_stride_entry, stride_target, delta / 0.2)
+	if _standing_stop_time >= 0.0 and driven and is_stopping():
+		_stride_entry = 0.0
+	# At a crawl the first weight transfer takes longer as the body travels less.
+	var entry_rate := minf(speed / 0.10, 1.0) if moving_under_input else 1.0
+	_stride_entry = move_toward(_stride_entry, stride_target, entry_rate * delta / MOVE_BLEND_TIME)
 	if is_exiting_mantle() and driven and advancing:
 		# The mantle slot supplies the transition into the moving gait.
 		_stride_entry = 1.0
 	_stride_weight = smoothstep(0.0, 1.0, _stride_entry)
 	_update_stop(delta, grounded, driven)
+	_update_run_detail(delta, grounded, running_gait)
+	# Only the six opposite-direction hip transitions emit ActivatePivot.
+	# Unreal delivers the notify after the graph update and consumes it on the next one.
+	if not opening and advancing and prior_direction != _direction:
+		var fore_aft := prior_direction in [Direction.FORWARD, Direction.BACKWARD]
+		if fore_aft == (_direction in [Direction.FORWARD, Direction.BACKWARD]):
+			_run_detail.notify_reversal(speed)
 	_weight("ground", _stride_weight)
 	var crouch_stride := inverse_lerp(STRIDE_WALK.sample(0.0), 1.0, STRIDE_WALK.sample(speed))
 	if crouched and not driven:
@@ -609,11 +681,12 @@ func update_pose(delta: float, velocity: Vector3, normalized_accel: Vector3, vie
 		_seek("traversal", traversal_time)
 	model.position = model.position.move_toward(Vector3.ZERO, delta * 3.5)
 	advance(0)
+	_run_detail.apply_transition(delta)
 	if walking_off or touching_down:
 		_fall_transition.begin(FALL_BLEND_TIME if walking_off else LAND_BLEND_TIME)
 	_fall_transition.advance(delta, 1.0 if _inertial_landing and grounded else _flight_weight)
 	if not grounded:
-		_fall_transition.remember_air_pose(delta)
+		_fall_transition.remember_evaluated_pose(delta)
 	_update_contacts(speed, sprint_amount, grounded, driven)
 	if _blocked_roll_recovery and _traversal_weight > 0.0:
 		# At blend-out the right foot is already down. A_Als_Roll locks
@@ -624,11 +697,24 @@ func update_pose(delta: float, velocity: Vector3, normalized_accel: Vector3, vie
 		contacts = contacts.lerp(get_up_locks.clamp(Vector2.ZERO, Vector2.ONE), _standing_up_weight)
 	# Capture anchors from the recovered stance or stride, after the landing pose fades.
 	contacts *= 1.0 - smoothstep(0.0, 0.06, maxf(_landing_weight, _flight_weight))
-	# FootPlanted selects the support foot. Fixing that foot in world space during
-	# a crossing step would drag it across the other shin as the body changes direction.
-	var lateral := _velocity_blend.z + _velocity_blend.w
-	var strafe_weight := smoothstep(0.0, 0.5, lateral) * _stride_weight * (1.0 - action_weight)
-	foot_locks = contacts if is_stopping() else contacts * (1.0 - strafe_weight)
+	var was_moving_smooth := moving_smooth
+	moving_smooth = grounded and ((driven and speed >= 0.01) or speed > STOP_SPEED)
+	if moving_smooth and not was_moving_smooth:
+		_moving_lock_source = foot_locks
+		_moving_lock_time = 0.0
+	if moving_smooth and not is_stopping():
+		# The ground graph blends the outgoing locks to zero over the Move
+		# transition, even when a new command interrupts a partly blended stop.
+		_moving_lock_time = minf(_moving_lock_time + delta, MOVE_BLEND_TIME)
+		var source_weight := 1.0 - smoothstep(0.0, MOVE_BLEND_TIME, _moving_lock_time)
+		var curve_locks := Vector2(curves.get_meta("FootLeftLock"), curves.get_meta("FootRightLock"))
+		foot_locks = (_moving_lock_source * source_weight + curve_locks).clamp(Vector2.ZERO, Vector2.ONE)
+	else:
+		var lateral := _velocity_blend.z + _velocity_blend.w
+		var strafe_weight := smoothstep(0.0, 0.5, lateral) * _stride_weight * (1.0 - action_weight)
+		foot_locks = contacts if is_stopping() else contacts * (1.0 - strafe_weight)
+		if turn_entry_ik > 0.0 and not is_stopping():
+			foot_locks = foot_locks.lerp(Vector2.ONE * (1.0 - _stride_weight), turn_entry_ik)
 	if rifle_stance_time > 0.0 and not crouched and grounded and not driven and speed < 0.1 and (action == &"" or _is_adjusting_foot()):
 		# Only unlock the ankle taking a step during the rifle stance transition.
 		var stepping_out := rifle_stance_time > 1.0
@@ -655,7 +741,7 @@ func update_pose(delta: float, velocity: Vector3, normalized_accel: Vector3, vie
 		# The moving Land follows the sampled IK goals while the gait is taking over.
 		foot_locks *= 1.0 - stride_ik_weight
 	previous_speed = speed
-	_was_driven = driven
+	has_movement_input = driven
 
 func _update_air(delta: float, grounded: bool, launched: bool, vertical_speed: float,
 		proximity: float, speed: float, driven: bool, planar_velocity: Vector3, movable_floor: bool) -> void:
@@ -802,15 +888,15 @@ func _update_landing(delta: float, speed: float, driven: bool, movable_floor: bo
 func _update_facing(delta: float, speed: float, view_heading: float, travel_heading: float, velocity_facing: bool, driven: bool,
 		grounded: bool, base_yaw: float) -> void:
 	if not velocity_facing:
-		heading = wrapf(heading + base_yaw, -PI, PI)
-		_smooth_view_target += base_yaw
+		heading = angle_difference(0.0, heading + base_yaw)
+		_smooth_yaw_target += base_yaw
 		turn_start += base_yaw
 	var yaw_error := angle_difference(heading, view_heading)
 	var view_speed := absf(angle_difference(_previous_view, view_heading)) / delta
 	if not grounded:
 		# The ALS character uses Keep View Space Rotation for both third-person modes in air.
-		_smooth_view_target = view_heading if aiming else view_heading + _air_view_offset
-		heading = lerp_angle(heading, _smooth_view_target, 1.0 - pow(0.5, delta / 0.2))
+		_smooth_yaw_target = view_heading if aiming else view_heading + _air_view_offset
+		heading = lerp_angle(heading, _smooth_yaw_target, 1.0 - pow(0.5, delta / 0.2))
 	_previous_view = view_heading
 	var stationary_aim := aiming and grounded and not driven and speed < 0.10
 	var allow_view_turn := not aiming and not velocity_facing and not _hold_sprint_facing and _standing_up_time < 0.0
@@ -820,29 +906,42 @@ func _update_facing(delta: float, speed: float, view_heading: float, travel_head
 		_turn_delay = 0.0
 	if driven or not grounded:
 		_pending_stop = false
-	elif _was_driven:
-		# ALS enters Stop only from a fully established Move state. A short
-		# tap during the previous stop can blend directly back to idle.
-		_pending_stop = _stride_weight >= 0.99 and (_stop_age < 0.0 or (crouched and _stop_interrupted))
+	elif has_movement_input:
+		_pending_stop = _stride_weight > 0.0 and (not crouched or _stride_weight >= 0.99)
 	# A fresh movement command can interrupt either a stop or a standing turn.
 	var moving_in_view := grounded and driven and not velocity_facing
-	if moving_in_view:
-		# ALS reads the previous animation update's yaw curve. The camera stays independent.
-		_air_view_offset = 0.0 if aiming else -_stride_yaw_offset
-		var target := view_heading + _air_view_offset
-		var turn_rate := 1000.0 if aiming else 500.0
-		_smooth_view_target = rotate_toward(_smooth_view_target, target, deg_to_rad(turn_rate) * delta)
-		# The Normal gait curve has a 0.15 s half-life at both walk and run.
-		var half_life := 0.15 * lerpf(1.0, 1.0 / 3.0, minf(view_speed / deg_to_rad(300.0), 1.0))
-		if aiming:
-			half_life = 0.10
-		heading = lerp_angle(heading, _smooth_view_target, 1.0 - pow(0.5, delta / half_life))
-	elif grounded and velocity_facing and (driven or speed > 0.10):
-		heading = lerp_angle(heading, travel_heading, 1.0 - exp(-14.0 * delta))
-	if _pending_stop and speed <= STOP_SPEED and (not crouched or not _was_driven):
-		_start_stop()
+	if grounded and velocity_facing and speed >= 0.01:
+		_velocity_yaw_target = travel_heading
+	var moving_in_velocity := grounded and velocity_facing
+	if moving_in_view or moving_in_velocity:
+		var target := _velocity_yaw_target
+		var rate := 800.0
+		var half_life := 0.1
+		if moving_in_view:
+			# ALS reads the yaw offset from the previous animation update.
+			_air_view_offset = 0.0 if aiming else -_stride_yaw_offset
+			target = view_heading + _air_view_offset
+			rate = 1000.0 if aiming else 500.0
+		if not aiming and (driven or speed > 0.10):
+			# MS_Als_Normal uses Responsive for standing velocity direction and Normal otherwise.
+			if velocity_facing and not crouched:
+				half_life = lerpf(0.10, 0.05, clampf(inverse_lerp(motor.walk_speed, motor.run_speed, speed), 0.0, 1.0))
+			else:
+				half_life = lerpf(0.15, 0.05, clampf(inverse_lerp(motor.run_speed, motor.sprint_speed, speed), 0.0, 1.0))
+			half_life *= lerpf(1.0, 1.0 / 3.0, minf(view_speed / deg_to_rad(300.0), 1.0))
+		_rotate_grounded(target, deg_to_rad(rate), half_life, delta)
+	var turn_delay_limit := 0.75 * clampf(inverse_lerp(TURN_THRESHOLD, PI, absf(yaw_error)), 0.0, 1.0)
+	if crouched:
+		turn_delay_limit = lerpf(0.24, 0.08, absf(yaw_error) / PI)
+	var can_start_stop := _stop_age < 0.0 or (crouched and _stop_interrupted)
+	if _pending_stop and can_start_stop and speed <= STOP_SPEED and (not crouched or not has_movement_input):
+		if not crouched and _stride_weight < 0.99:
+			var angle := _ground_yaw_delta(heading, _velocity_yaw_target) if velocity_facing else 0.0
+			_start_quick_stop(angle)
+		else:
+			_start_stop()
 		_pending_stop = false
-	elif _turn_delay > lerpf(0.24, 0.08, absf(yaw_error) / PI) and action == &"" and action_weight <= 0.01:
+	elif _turn_delay > turn_delay_limit and action == &"" and action_weight <= 0.01:
 		_start_turn(yaw_error)
 	elif stationary_aim and absf(yaw_error) > AIM_PIVOT_THRESHOLD and action == &"" and action_weight <= 0.01:
 		var prefix := "crouch_rotate_" if crouched else "rotate_"
@@ -850,25 +949,33 @@ func _update_facing(delta: float, speed: float, view_heading: float, travel_head
 		turn_track = _action_animation().find_track(ROOT_TRACK, Animation.TYPE_ROTATION_3D)
 	var turning := is_turning()
 	var aimed_pivot := _is_aimed_pivot()
+	var standing_turn := turning and not _action_crouched
 	var playing_action := grounded and not driven and action != &"" and _action_crouched == crouched and (not turning or allow_view_turn)
 	if aimed_pivot and _action_crouched:
 		playing_action = playing_action and aiming and yaw_error * (1.0 if action == &"crouch_rotate_left" else -1.0) >= -0.001
-	if (turning or aimed_pivot) and (_action_crouched or _overlay_stance_active() or _additive_action):
+	if turning or (aimed_pivot and (_action_crouched or _overlay_stance_active() or _additive_action)):
 		# Once interrupted, fade the lifted foot back to idle before another
 		# turn can take over. Resuming its old root track would rewind the body.
 		_turn_interrupted = _turn_interrupted or not playing_action
 		playing_action = not _turn_interrupted
-	action_weight = move_toward(action_weight, 1.0 if playing_action else 0.0, delta * 8.0)
+	var blend_rate := 1.0 / STOP_BLEND_TIME if standing_turn and playing_action else 8.0
+	action_weight = move_toward(action_weight, float(playing_action), delta * blend_rate)
 	if action != &"":
 		var animation := _action_animation()
 		var play_rate := 1.5 if _is_adjusting_foot() else 1.0
 		var previous_time := action_time
+		if standing_turn:
+			play_rate = STANDING_TURN_RATE
 		if aimed_pivot:
 			play_rate = lerpf(1.15, 3.0, clampf(inverse_lerp(180.0, 460.0, rad_to_deg(view_speed)), 0.0, 1.0))
 		if (not turning and not aimed_pivot) or playing_action:
 			action_time = minf(action_time + delta * play_rate, animation.length)
 		_seek("adjust" if _additive_action else "action", action_time)
-		if turning and playing_action:
+		if standing_turn and playing_action:
+			var nominal := PI if str(action).begins_with("turn_around") else PI * 0.5
+			var yaw_speed := deg_to_rad(float(curves.get_meta("RotationYawSpeed")))
+			heading = angle_difference(0.0, heading - yaw_speed * delta * play_rate * absf(turn_delta) / nominal)
+		elif turning and playing_action:
 			var root_rotation := animation.rotation_track_interpolate(turn_track, action_time)
 			var authored_angle := _turn_root_start.angle_to(root_rotation)
 			var nominal := PI if str(action).begins_with("turn_around") else PI * 0.5
@@ -891,25 +998,52 @@ func _update_facing(delta: float, speed: float, view_heading: float, travel_head
 		# Ease into the aiming constraint when the camera is already looking
 		# across a turn. Both ankles may still be planted.
 		heading = lerp_angle(heading, constrained, 1.0 - pow(0.5, delta / 0.1)) if stationary_aim else constrained
+	if not velocity_facing:
+		_velocity_yaw_target = heading
 	if grounded and not moving_in_view:
-		_smooth_view_target = heading
+		if not moving_in_velocity:
+			_smooth_yaw_target = heading
 		_air_view_offset = angle_difference(view_heading, heading)
 	model.rotation.y = heading
 
+func _ground_yaw_delta(from: float, to: float) -> float:
+	var difference := angle_difference(from, to)
+	# UE's negative yaw is positive Y rotation on the Godot rig.
+	return difference + TAU if difference < -HALF_TURN_BIAS else difference
+
+func _rotate_grounded(target: float, rate: float, half_life: float, delta: float) -> void:
+	# ALS SetRotationExtraSmooth advances the target first, then damps actor yaw.
+	var step := rate * delta
+	var difference := _ground_yaw_delta(_smooth_yaw_target, target)
+	_smooth_yaw_target = wrapf(_smooth_yaw_target + clampf(difference, -step, step), -PI, PI)
+	var yaw_step := _ground_yaw_delta(heading, _smooth_yaw_target) * _damper_alpha(delta, half_life)
+	# MoveComponent ignores zero-translation rotations within 0.0001 degrees.
+	if absf(yaw_step) > deg_to_rad(0.0001):
+		heading = angle_difference(0.0, heading + yaw_step)
+
+func _damper_alpha(delta: float, half_life: float) -> float:
+	# FMath::InvExpApprox used by the ALS dampers.
+	var x := log(2.0) * delta / half_life
+	return 1.0 - 1.0 / (1.0 + x * (1.00746054 + x * (0.45053901 + x * 0.25724632)))
+
 func _update_stride_direction(delta: float, velocity: Vector3, speed: float, view_heading: float,
-		velocity_facing: bool, first_step: bool) -> void:
-	if speed > 0.08:
-		local_direction = Vector3.BACK if velocity_facing else Basis(Vector3.UP, -heading) * (velocity / speed)
+		velocity_facing: bool, first_step: bool, driven: bool) -> void:
+	var alpha := _damper_alpha(delta, 0.1)
+	if speed > 0.08 or (driven and not is_zero_approx(speed)):
+		_stride_direction_active = true
+		local_direction = Basis(Vector3.UP, -heading) * (velocity / speed)
 		var x := local_direction.x
 		var z := local_direction.z
 		var target := Vector4(maxf(z, 0), maxf(-z, 0), maxf(x, 0), maxf(-x, 0)) / (absf(x) + absf(z))
 		# ALS damps four independent weights. Opposite inputs can crossfade directly.
-		_velocity_blend = target if first_step else _velocity_blend.lerp(target, 1.0 - pow(0.5, delta / 0.1))
+		_velocity_blend = target if first_step else _velocity_blend.lerp(target, alpha)
 		var view_yaw := 0.0 if velocity_facing else angle_difference(atan2(velocity.x, velocity.z), view_heading)
 		_update_hips(delta, view_yaw, first_step or _stride_weight <= 0.0)
 		_stride_yaw_offset = _sample_stride_yaw(view_yaw)
-	elif _stride_weight <= 0.0 and _velocity_blend != Vector4.ZERO:
-		_reset_stride_direction()
+	else:
+		_velocity_blend = _velocity_blend.lerp(Vector4.ZERO, alpha)
+		if _stride_weight <= 0.0 and _stride_direction_active:
+			_reset_stride_direction()
 	var longitudinal := _velocity_blend.x + _velocity_blend.y
 	var lateral := _velocity_blend.z + _velocity_blend.w
 	var total := maxf(0.00001, longitudinal + lateral)
@@ -921,28 +1055,50 @@ func _update_stride_direction(delta: float, velocity: Vector3, speed: float, vie
 		_weight(gait + "_lateral", _velocity_blend.w / maxf(0.00001, lateral))
 		_weight(gait + "_direction", lateral / total)
 
-func _blend_mantle_sprint(delta: float, sprinting: bool) -> float:
+func _blend_sprint(delta: float, sprinting: bool) -> float:
 	# AB_Als_Standing uses a cubic 0.30 s exit and 0.20 s entry. A reversal
 	# starts from the current weight and scales its duration by the distance left.
-	if sprinting != _mantle_sprint_target:
-		_mantle_sprint_from = get("parameters/fast/blend_amount")
-		_mantle_sprint_target = sprinting
-		_mantle_sprint_progress = 0.0
+	if sprinting != _sprint_target:
+		_sprint_blend_from = get("parameters/fast/blend_amount")
+		_sprint_target = sprinting
+		_sprint_progress = 0.0
 	var target := float(sprinting)
-	var duration := absf(target - _mantle_sprint_from) * (0.20 if sprinting else 0.30)
-	_mantle_sprint_progress = minf(1.0, _mantle_sprint_progress + delta / duration) if duration > 0.0 else 1.0
-	return lerpf(_mantle_sprint_from, target, smoothstep(0.0, 1.0, _mantle_sprint_progress))
+	var duration := absf(target - _sprint_blend_from) * (0.20 if sprinting else 0.30)
+	_sprint_progress = minf(1.0, _sprint_progress + delta / duration) if duration > 0.0 else 1.0
+	return lerpf(_sprint_blend_from, target, smoothstep(0.0, 1.0, _sprint_progress))
 
 func _update_mantle_sprint(delta: float, speed_blend: float, sprinting: bool, forward_accel: float) -> float:
-	var blend := _blend_mantle_sprint(delta, sprinting)
-	_mantle_sprint_time = _mantle_sprint_time + delta if sprinting else 0.0
-	var accelerating := sprinting and _mantle_sprint_time < 0.50
-	_update_sprint_acceleration(delta, forward_accel if accelerating else 0.0)
-	if not is_exiting_mantle() and not accelerating and _mantle_sprint_progress >= 1.0 and _sprint_acceleration < 0.005:
+	var blend := _blend_sprint(delta, sprinting)
+	_update_standing_sprint_acceleration(delta, sprinting, forward_accel)
+	if not is_exiting_mantle() and (not sprinting or _sprint_time >= 0.5) and _sprint_progress >= 1.0 and _sprint_acceleration < 0.005:
 		_mantle_sprint_from = -1.0
 		_sprint_acceleration = 0.0
 		return speed_blend
 	return blend
+
+func _reset_run_detail() -> void:
+	_run_detail.reset()
+	set("parameters/run_detail/add_amount", 0.0)
+
+func _update_run_detail(delta: float, grounded: bool, running: bool) -> void:
+	var relevant := grounded and not crouched and _stride_weight > 0.0 and _roll_recovery_left <= 0.0 and not is_exiting_mantle()
+	var fully_grounded := _flight_weight <= 0.0 and air_phase not in [AirPhase.TAKEOFF, AirPhase.FALLING]
+	var grounded_weight := 1.0 - _flight_weight
+	var run_pose := clampf(float(curves.get_meta("PoseGait")) / maxf(grounded_weight, 0.00001) - 1.0, 0.0, 1.0)
+	_run_detail.update(delta, relevant, running, fully_grounded, crouch_weight > 0.0, run_pose)
+	if _run_detail.weight > 0.0:
+		var forward_back := _velocity_blend.x + _velocity_blend.y
+		var left_right := _velocity_blend.z + _velocity_blend.w
+		_weight("accel_longitudinal", _velocity_blend.y / maxf(forward_back, 0.00001))
+		_weight("accel_lateral", _velocity_blend.w / maxf(left_right, 0.00001))
+		_weight("accel_direction", left_right / maxf(forward_back + left_right, 0.00001))
+		for direction in ACCELERATION_DIRECTIONS:
+			_seek("accel_" + direction, minf(_run_detail.time, 1.0))
+	set("parameters/run_detail/add_amount", _run_detail.weight)
+
+func _update_standing_sprint_acceleration(delta: float, sprinting: bool, forward_accel: float) -> void:
+	_sprint_time = _sprint_time + delta if sprinting else 0.0
+	_update_sprint_acceleration(delta, forward_accel if sprinting and _sprint_time < 0.5 else 0.0)
 
 func _update_sprint_acceleration(delta: float, forward_accel: float) -> void:
 	var push := maxf(0.0, forward_accel) / 0.25
@@ -983,18 +1139,37 @@ func _advance_stride(delta: float, speed: float, sprint_amount: float, running: 
 		set("parameters/" + gait + "_short/blend_position", short_pose)
 
 	var push_leads := sprint_amount >= 0.5 and _sprint_acceleration > 0.5
-	var cycle := cycles[&"sprint_acceleration"] if push_leads else _stride_cycle(sprint_amount, full_walk, full_run)
+	var weights: Array[float] = [_velocity_blend.z * _hip_blend.x, _velocity_blend.y,
+			_velocity_blend.z * (1.0 - _hip_blend.x), _velocity_blend.w * (1.0 - _hip_blend.y),
+			_velocity_blend.w * _hip_blend.y, _velocity_blend.x]
+	var leader := 0
+	for i in range(1, weights.size()):
+		if weights[i] > weights[leader] + 0.0001:
+			leader = i
+	var direction: String = STRIDE_LEADERS[leader]
+	var cycle := cycles[&"sprint_acceleration"] if push_leads else _stride_cycle(sprint_amount, full_walk, full_run, direction)
 	var play_rate := clampf(speed * lerpf(1.0 / 1.5, 1.0 / 3.5, previous_run) / stride, 0.0, 3.0)
 	if crouched:
 		play_rate = minf(speed / (ANIMATED_CROUCH_SPEED * STRIDE_WALK.sample(speed)), 2.0)
-	var time := cycle.x * 0.2 if opening else _cycle_time(cycle, phase)
+	# Crouching sequence players start at zero. Standing walk/run blend
+	# spaces start at 20%. Each resumes its own marker after a stop.
+	var entry_time := 0.0 if crouched else cycle.x * 0.2
+	var time := entry_time if opening else _cycle_time(cycle, phase)
+	var saved_phases := _crouch_phases if crouched else _walk_run_phases
+	if opening and sprint_amount < 0.5 and saved_phases.has(direction):
+		time = _cycle_time(cycle, saved_phases[direction])
 	var sprint_rate_weight := sprint_amount
-	if _roll_stride_time >= 0.0 or _mantle_sprint_from >= 0.0:
+	if air_phase == AirPhase.GROUNDED or _roll_stride_time >= 0.0 or _mantle_sprint_from >= 0.0:
 		sprint_rate_weight = clampf(float(curves.get_meta("PoseGait")) - 2.0, 0.0, 1.0)
 	play_rate = lerpf(play_rate, speed / 6.0, sprint_rate_weight)
 	if push_leads:
 		play_rate /= 0.833333 # PlayRateBasis of the accelerating sync-group leader.
 	phase = _marker_phase(cycle, time + delta * play_rate)
+	if sprint_amount < 1.0:
+		var minimum_weight := 0.00001 * _velocity_blend.dot(Vector4.ONE)
+		for i in weights.size():
+			if weights[i] > minimum_weight:
+				saved_phases[STRIDE_LEADERS[i]] = phase
 
 func _filter_stride_inputs(delta: float, stride: float, gait: float) -> Vector2:
 	# UE's cubic blend-space filter weights recent samples over 0.2 s for stride and 0.4 s for gait.
@@ -1030,20 +1205,9 @@ func _marker_phase(cycle: Vector3, time: float) -> float:
 		return 0.5 * elapsed / left_to_right
 	return 0.5 + 0.5 * (elapsed - left_to_right) / (cycle.x - left_to_right)
 
-func _stride_cycle(sprint_amount: float, full_walk: float, full_run: float) -> Vector3:
+func _stride_cycle(sprint_amount: float, full_walk: float, full_run: float, direction: String) -> Vector3:
 	if sprint_amount > 0.5:
 		return cycles[&"sprint"]
-	# Follow the strongest player in the Movement sync group. Break ties consistently
-	# when measured diagonal velocity differs by a few micrometers between axes.
-	const LEADERS := ["left_backward", "backward", "left_forward", "right_forward", "right_backward", "forward"]
-	var weights: Array[float] = [_velocity_blend.z * _hip_blend.x, _velocity_blend.y,
-			_velocity_blend.z * (1.0 - _hip_blend.x), _velocity_blend.w * (1.0 - _hip_blend.y),
-			_velocity_blend.w * _hip_blend.y, _velocity_blend.x]
-	var leader := 0
-	for i in range(1, weights.size()):
-		if weights[i] > weights[leader] + 0.0001:
-			leader = i
-	var direction: String = LEADERS[leader]
 	if crouched:
 		return cycles["crouch_" + direction]
 	var walk_leader := (1.0 - running_blend) * maxf(full_walk, 1.0 - full_walk)
@@ -1125,7 +1289,7 @@ func _hip_pose(direction: Direction, trailing: bool) -> Vector4:
 
 func _reset_stride_direction() -> void:
 	local_direction = Vector3.BACK
-	_velocity_blend = Vector4.ZERO
+	_stride_direction_active = false
 	_hip_blend = Vector4.ZERO
 	_stride_yaw_offset = 0.0
 	_set_hip_transition(Direction.FORWARD, false, 0.0)
@@ -1133,10 +1297,26 @@ func _reset_stride_direction() -> void:
 func is_stopping() -> bool:
 	return _stop_age >= 0.0 and not _stop_interrupted
 
+func uses_previous_stop_locks() -> bool:
+	return _stop_age >= 0.0 and _quick_stop_rate == 0.0
+
 func is_standing_up() -> bool:
 	return _standing_up_time >= 0.0
 
+func _start_quick_stop(angle: float) -> void:
+	_standing_stop_time = -1.0
+	# The roll recovery and the right quick stop share Stand_Transition_Right.
+	_stop_side = 0 if angle < 0.0 else 1 # The other foot steps first.
+	_stop_clip.animation = &"roll_step_overlay" if _stop_side == 0 else &"quick_step_left_overlay"
+	_quick_stop_rate = lerpf(1.75, 3.0, minf(absf(angle) / PI, 1.0))
+	_stop_age = 0.0
+	_stop_interrupted = false
+	_stop_stride_weight = _stride_weight
+	_needs_plant = false
+
 func _start_stop() -> void:
+	_standing_stop_time = -1.0 if crouched else 0.0
+	_quick_stop_rate = 0.0
 	var plant := float(curves.get_meta("FootPlanted"))
 	_stop_side = 0 if plant <= 0.0 else 1
 	_needs_plant = plant > -0.5 and plant <= 0.5
@@ -1168,15 +1348,24 @@ func _update_stop(delta: float, grounded: bool, driven: bool) -> void:
 		var length := player.get_animation(_stop_clip.animation).length
 		var crouch_stop := _stop_clip.animation == &"crouch_stop_overlay"
 		var start := 0.20 if crouch_stop or _stop_clip.animation == &"roll_step_overlay" else STOP_START_TIME
-		var time := minf(start + maxf(_stop_age - delta, 0.0) * STOP_PLAY_RATE, length)
-		var remaining := (length - start) / STOP_PLAY_RATE + STOP_BLEND_TIME - _stop_age
+		var quick := _quick_stop_rate > 0.0
+		var rate := _quick_stop_rate if quick else STOP_PLAY_RATE
+		if quick:
+			start = 0.30
+		var time := minf(start + maxf(_stop_age - delta, 0.0) * rate, length)
+		var remaining := (length - start) / rate + STOP_BLEND_TIME - _stop_age
 		_stop_interrupted = _stop_interrupted or crouch_stop != crouched or not grounded or driven or is_turning() or _is_aimed_pivot()
 		var continuing := not _stop_interrupted
 		if continuing and not crouch_stop:
 			# Bring each sole to its idle contact on the downswing. The stepping
 			# foot lands at 0.8 s in the clip, the original support foot at 1.333 s.
 			stop_settle[1 - _stop_side] = smoothstep(0.60, 0.80, time)
-			stop_settle[_stop_side] = smoothstep(1.13, 1.333, time)
+			stop_settle[_stop_side] = smoothstep(1.13, 4.0 / 3.0, time)
+			# Hand off on the final plant. The standing clips hold their locks for
+			# another second, but idle can correct the stance during the fade.
+			var roll_stop := _blocked_roll_recovery or (not quick and _stop_clip.animation == &"roll_step_overlay")
+			if not roll_stop and stop_settle[_stop_side] >= 1.0:
+				_stop_interrupted = true
 		if continuing and crouch_stop:
 			# The ankle targets reach idle as the stepping foot relocks. PoseMoving
 			# keeps blending the pelvis through the rest of the weight transfer.
@@ -1184,26 +1373,47 @@ func _update_stop(delta: float, grounded: bool, driven: bool) -> void:
 			_weight("crouch_stop_feet", smoothstep(CROUCH_STOP_PLANT_TIME, STOP_TO_IDLE_TIME, _stop_age))
 			_stride_entry = 1.0 - clampf((_stop_age - CROUCH_STOP_PLANT_TIME) / CROUCH_STOP_IDLE_BLEND, 0.0, 1.0)
 			_stride_weight = smoothstep(0.0, 1.0, _stride_entry)
-		elif continuing and _stop_age <= STOP_TO_IDLE_TIME + delta:
+		elif continuing and not quick and _stop_age <= STOP_TO_IDLE_TIME + delta:
 			_stride_weight = _stop_stride_weight * (1.0 - smoothstep(0.0, STOP_TO_IDLE_TIME, _stop_age))
 			if _needs_plant:
 				plant_weight = smoothstep(0.0, 0.1, _stop_age)
-		var target := minf(_stop_age, remaining) / STOP_BLEND_TIME if continuing else 0.0
-		_stop_weight = move_toward(_stop_weight, clampf(target, 0.0, 1.0), delta / STOP_BLEND_TIME)
+		var blend_in := 0.10 if quick else STOP_BLEND_TIME
+		var target := clampf(minf(_stop_age / blend_in, remaining / STOP_BLEND_TIME), 0.0, 1.0) if continuing else 0.0
+		var blend_time := blend_in if target > _stop_weight else STOP_BLEND_TIME
+		_stop_weight = move_toward(_stop_weight, target, delta / blend_time)
 		_seek("stop", time)
 		if _stop_weight <= 0.0:
 			_stop_age = -1.0
+	_update_standing_stop_blend(delta, grounded, driven)
 	_weight("plant_leg", plant_weight)
 	# The ankles settle into their rest pose before the pelvis finishes the crouch stop.
 	crouch_foot_stride_weight = crouch_weight * _stride_weight * (1.0 - foot_settle)
 	_weight("crouch_foot_settle", foot_settle)
 	set("parameters/stop_overlay/add_amount", _stop_weight)
 
+func _update_standing_stop_blend(delta: float, grounded: bool, driven: bool) -> void:
+	if _standing_stop_time < 0.0:
+		return
+	if not grounded or crouched or is_turning() or _is_aimed_pivot() or (not driven and not is_stopping()):
+		_standing_stop_time = -1.0
+		return
+	# The standing graph reads the prior movement sample. Its outgoing Move
+	# pose keeps fading under a restart even after the stop montage ends.
+	if _standing_stop_time > 0.0 or previous_speed <= STOP_SPEED or is_equal_approx(previous_speed, STOP_SPEED):
+		_standing_stop_time += delta
+	if driven:
+		var outgoing := _stop_stride_weight * (1.0 - smoothstep(0.0, STOP_TO_IDLE_TIME, _standing_stop_time))
+		_stride_weight = lerpf(outgoing, 1.0, _stride_weight)
+	if (driven and _stride_entry >= 1.0) or (not driven and _standing_stop_time >= STOP_TO_IDLE_TIME):
+		_standing_stop_time = -1.0
+
 func reset_pose(view_heading: float) -> void:
+	_reset_run_detail()
 	_mantle_sprint_from = -1.0
-	_mantle_sprint_target = false
-	_mantle_sprint_progress = 0.0
-	_mantle_sprint_time = 0.0
+	_sprint_blend_from = 0.0
+	_sprint_target = false
+	_sprint_progress = 0.0
+	_sprint_time = 0.0
 	_mantle_blend_start = -1.0
 	_weight("crouch_foot_settle", 0.0)
 	_stance_progress = float(crouched)
@@ -1222,13 +1432,20 @@ func reset_pose(view_heading: float) -> void:
 	_standing_up_time = -1.0
 	_standing_up_weight = 0.0
 	heading = view_heading
-	_smooth_view_target = view_heading
+	_smooth_yaw_target = view_heading
+	_velocity_yaw_target = view_heading
 	_hold_sprint_facing = false
 	_previous_view = view_heading
 	_turn_delay = 0.0
 	model.basis = Basis(Vector3.UP, heading)
 	phase = 0.0
+	moving_smooth = false
+	foot_locks = Vector2.ONE
+	_walk_run_phases.clear()
+	_crouch_phases.clear()
 	jog_look_yaw = 0.0
+	opening_support = -1
+	turn_entry_ik = 0.0
 	_stride_entry = 0.0
 	_stride_weight = 0.0
 	crouch_foot_stride_weight = 0.0
@@ -1237,13 +1454,16 @@ func reset_pose(view_heading: float) -> void:
 	recovery_lean_weight = 0.0
 	diagonal_foot_scale = 1.0
 	sprint_bank = 0.0
+	_velocity_blend = Vector4.ZERO
 	_reset_stride_direction()
 	action = &""
 	action_weight = 0.0
 	previous_speed = 0.0
-	_was_driven = false
+	has_movement_input = false
 	_pending_stop = false
+	_quick_stop_rate = 0.0
 	_stop_age = -1.0
+	_standing_stop_time = -1.0
 	_stop_weight = 0.0
 	air_phase = AirPhase.GROUNDED
 	_inertial_landing = false
@@ -1274,17 +1494,17 @@ func _start_action(clip: StringName) -> void:
 
 func _start_turn(error: float) -> void:
 	turn_start = heading
-	turn_delta = error
+	turn_delta = absf(error) if error < -HALF_TURN_BIAS else error
 	if absf(error) >= deg_to_rad(130):
-		_start_action(&"turn_around_left" if error > 0 else &"turn_around_right")
+		_start_action(&"turn_around_left" if turn_delta > 0 else &"turn_around_right")
 	else:
 		_start_action(&"turn" if error > 0 else &"turn_right")
 	if crouched:
 		var degrees := "180" if str(action).begins_with("turn_around") else "90"
-		action_node.animation = "crouch_turn_" + degrees + ("_left" if error > 0 else "_right")
-	var animation := _action_animation()
-	turn_track = animation.find_track(ROOT_TRACK, Animation.TYPE_ROTATION_3D)
-	_turn_root_start = animation.rotation_track_interpolate(turn_track, 0.0)
+		action_node.animation = "crouch_turn_" + degrees + ("_left" if turn_delta > 0 else "_right")
+		var animation := _action_animation()
+		turn_track = animation.find_track(ROOT_TRACK, Animation.TYPE_ROTATION_3D)
+		_turn_root_start = animation.rotation_track_interpolate(turn_track, 0.0)
 
 func _action_animation() -> Animation:
 	return player.get_animation(_adjust_clip.animation if _additive_action else action_node.animation)
@@ -1301,7 +1521,7 @@ func _is_adjusting_foot() -> bool:
 func can_adjust_stance() -> bool:
 	if not crouched and aiming and absf(angle_difference(heading, _previous_view)) > AIM_PIVOT_THRESHOLD:
 		return false
-	if (crouched or _overlay_stance_active()) and _turn_delay > 0.0:
+	if _turn_delay > 0.0:
 		return false # The pending turn already repositions both feet.
 	if _stance_progress > 0.0 and _stance_progress < 1.0:
 		return false
@@ -1312,7 +1532,7 @@ func can_adjust_stance() -> bool:
 		return false
 	if _standing_up_time >= 0.0:
 		return false
-	if air_phase != AirPhase.GROUNDED or is_stopping() or _was_driven or previous_speed >= 0.10 or _stride_weight > 0.01:
+	if air_phase != AirPhase.GROUNDED or is_stopping() or has_movement_input or previous_speed >= 0.10 or _stride_weight > 0.01:
 		return false
 	# Once the first foot has replanted the other can step during the quiet tail.
 	return (action == &"" and action_weight <= 0.01) or (_is_adjusting_foot() and action_time >= ADJUSTMENT_PLANTED_TIME)
@@ -1321,6 +1541,11 @@ func adjust_foot(index: int) -> void:
 	_start_action(&"adjust_left" if index == 0 else &"adjust_right")
 
 func _update_contacts(speed: float, sprint_amount: float, grounded: bool, driven: bool) -> void:
+	# Entry starts partway through a support phase. Fade its idle anchor out
+	# with the pose, then allow a fresh lock on the next contact.
+	var support := 0 if phase < 0.5 else 1
+	if not grounded or is_zero_approx(_stride_weight) or is_stopping() or opening_support != support:
+		opening_support = -1
 	if not grounded:
 		contacts = Vector2.ZERO
 		return
@@ -1329,9 +1554,17 @@ func _update_contacts(speed: float, sprint_amount: float, grounded: bool, driven
 	else:
 		var plant := float(curves.get_meta("FootPlanted"))
 		var walk_run := Vector2(smoothstep(0.3, 0.9, -plant), smoothstep(0.3, 0.9, plant))
+		# The short walk pose is static and biases FootPlanted toward one foot.
+		# Use the synchronized cycle markers for contact as that pose takes over.
+		var short_walk := (1.0 - float(get("parameters/walk_stride/blend_amount"))) * (1.0 - running_blend) * (1.0 - crouch_weight)
+		var marker_contacts := Vector2(_walk_contact(phase), _walk_contact(fposmod(phase + 0.5, 1.0)))
+		walk_run = walk_run.lerp(marker_contacts, smoothstep(0.0, 0.5, short_walk))
 		# Sprint has contact markers but no FootPlanted curve. Leave a flight interval.
 		var sprint := Vector2(_sprint_contact(phase), _sprint_contact(fposmod(phase + 0.5, 1.0)))
-		contacts = Vector2.ONE.lerp(walk_run.lerp(sprint, sprint_amount), _stride_weight)
+		var gait_contacts := walk_run.lerp(sprint, sprint_amount)
+		if opening_support >= 0:
+			gait_contacts[opening_support] = 0.0
+		contacts = Vector2.ONE.lerp(gait_contacts, _stride_weight)
 	if is_stopping():
 		# In the stop state the support foot locks first. Idle gradually locks
 		# the other foot, and the additive montage can lift and replant either.
@@ -1339,7 +1572,7 @@ func _update_contacts(speed: float, sprint_amount: float, grounded: bool, driven
 		var plant_amount := smoothstep(0.0, 0.1, _stop_age) if _needs_plant else 1.0
 		if _stop_clip.animation == &"crouch_stop_overlay":
 			base = Vector2.ONE * smoothstep(0.0, CROUCH_STOP_PLANT_TIME, _stop_age)
-		else:
+		elif _quick_stop_rate == 0.0:
 			base[_stop_side] += plant_amount * _stride_weight
 		var locks := Vector2(curves.get_meta("FootLeftLock"), curves.get_meta("FootRightLock"))
 		contacts = (base + locks).clamp(Vector2.ZERO, Vector2.ONE)
@@ -1350,6 +1583,9 @@ func _update_contacts(speed: float, sprint_amount: float, grounded: bool, driven
 		var base := Vector2.ONE if relative_locks else Vector2.ZERO
 		var locks := Vector2(curves.get_meta("FootLeftLock"), curves.get_meta("FootRightLock"))
 		contacts = (contacts.lerp(base, action_weight) + locks).clamp(Vector2.ZERO, Vector2.ONE)
+
+func _walk_contact(t: float) -> float:
+	return smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(0.20, 0.34, t))
 
 func _sprint_contact(t: float) -> float:
 	return smoothstep(0.0, 0.035, t) * (1.0 - smoothstep(0.135, 0.20, t))

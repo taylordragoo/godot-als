@@ -2,8 +2,6 @@ class_name ALSFootPlacement
 extends Node
 
 ## Solve both legs after the AnimationTree has written the authored pose.
-const STANCE_POSITION_TOLERANCE := 0.01
-const STANCE_ANGLE_TOLERANCE := deg_to_rad(2.0)
 const DYNAMIC_STEP_DISTANCE := 0.08 # ALS dynamic transition foot-lock distance, in metres.
 # Decay rates of the ALS foot offset spring (12 Hz, damping ratio 2).
 const OFFSET_SLOW_RATE := TAU * 12.0 * (2.0 - sqrt(3.0))
@@ -44,6 +42,7 @@ class Leg:
 	var ankle_height: float
 	var ball_height: float
 	var ankle_to_ball: Vector3
+	var thigh_axis: Vector3
 	var knee_hinge: Vector3
 	var ankle_rest: Basis
 	var last_foot := Transform3D.IDENTITY # Relative to the current support.
@@ -55,6 +54,7 @@ class Leg:
 		shin = skeleton.find_bone("calf_" + side)
 		foot = skeleton.find_bone("foot_" + side)
 		ik_foot = skeleton.find_bone("ik_foot_" + side)
+		thigh_axis = skeleton.get_bone_global_rest(skeleton.find_bone("pelvis")).affine_inverse() * skeleton.get_bone_global_rest(thigh).origin
 		knee_hinge = skeleton.get_bone_global_rest(thigh).basis.inverse() * Vector3.RIGHT
 		var ankle := skeleton.get_bone_global_rest(foot)
 		ankle_rest = skeleton.get_bone_global_rest(shin).basis.inverse() * ankle.basis
@@ -88,6 +88,7 @@ var _previous_locks := Vector2.ZERO
 var _slope_stride := 0.0
 var _step_stride := 0.0
 var _walk_turn_rate := 0.0
+var _previous_walk_direction := Vector3.ZERO
 var lean := Vector2.ZERO
 var ray := PhysicsRayQueryParameters3D.new()
 
@@ -109,13 +110,18 @@ func update_pose(delta: float, locomotion: ALSLocomotion, local_acceleration: Ve
 	var check_stance := locomotion.can_adjust_stance()
 	var stopping := locomotion.is_stopping()
 	# UE evaluates the lock curves and the IK sockets from the same preceding pose.
-	var locks := _previous_locks if stopping and locomotion.crouched else locomotion.foot_locks
+	var previous_pose_weight := locomotion.turn_entry_ik
+	# The outgoing stop still supplies curves on the frame its montage starts fading.
+	if locomotion.moving_smooth or locomotion.uses_previous_stop_locks():
+		previous_pose_weight = 1.0
+	var locks := locomotion.foot_locks.lerp(_previous_locks, previous_pose_weight)
 	_previous_locks = locomotion.foot_locks
 	var rifle_stance := rifle_equipped or locomotion.rifle_stance_time > 0.0
 	var stationary := grounded and locomotion.previous_speed < 0.10
 	var standing_rifle := (rifle_stance and stationary and is_zero_approx(locomotion.crouch_weight)
 			and locomotion.air_phase == ALSLocomotion.AirPhase.GROUNDED and not locomotion.is_standing_up())
-	var curve_lock := standing_rifle or stopping or (locomotion.crouch_weight > 0.0 and locomotion.previous_speed < 0.10)
+	var resting := stationary and not locomotion.has_movement_input
+	var curve_lock := locomotion.turn_entry_ik > 0.0 or standing_rifle or resting or stopping or (locomotion.crouch_weight > 0.0 and locomotion.previous_speed < 0.10)
 	if locomotion.is_exiting_mantle() and not stopping:
 		# Both mantle clips finish on the right foot. ALS releases a moving
 		# foot lock at five units per second as the trailing leg steps through.
@@ -141,19 +147,26 @@ func update_pose(delta: float, locomotion: ALSLocomotion, local_acceleration: Ve
 		var sprint := smoothstep(motor.run_speed, motor.sprint_speed, locomotion.previous_speed)
 		incline = smoothstep(0.0, deg_to_rad(4.0), grade) * (1.0 - steep_bank) * (1.0 - sprint) * (1.0 - locomotion.crouch_weight)
 	_slope_stride = move_toward(_slope_stride, incline, delta / 0.12) if grounded and not stair_stride else 0.0
-	ik_pose_weight = maxf(ik_pose_weight, _slope_stride)
+	ik_pose_weight = maxf(ik_pose_weight, maxf(_slope_stride, locomotion.turn_entry_ik))
 	if grounded and not stopping and not stationary:
 		ik_pose_weight = maxf(ik_pose_weight, maxf(_step_stride, locomotion.mantle_sprint_ik))
-	if not stopping and (standing_rifle or stair_stride):
+	if not stopping and (locomotion.moving_smooth or standing_rifle or stair_stride):
 		ik_pose_weight = 1.0
 	var walk := 0.0
 	if grounded and locomotion.air_phase == ALSLocomotion.AirPhase.GROUNDED:
 		walk = locomotion.stride_directions.dot(Vector4.ONE) * (1.0 - locomotion.running_blend) * (1.0 - locomotion.crouch_weight)
-	var steering := _steering_weight(delta, locomotion, local_acceleration, grounded and not stopping)
-	if not curve_lock:
+	var steering := _steering_weight(delta, locomotion.ground_turn_rate, grounded and not stopping)
+	if not curve_lock and not locomotion.moving_smooth:
 		locks *= 1.0 - walk * steering * (1.0 - ik_pose_weight)
 	for i in legs.size():
 		var leg := legs[i]
+		if locomotion.moving_smooth:
+			# RefreshFootLock releases an existing lock at least five units per
+			# second. A swing cannot acquire a new anchor during locomotion.
+			locks[i] = minf(locks[i], maxf(0.0, leg.weight - 5.0 * delta))
+		elif locomotion.turn_entry_ik > 0.0 and not stopping:
+			var release := maxf(0.0, leg.weight - 5.0 * delta)
+			locks[i] = lerpf(locks[i], minf(locks[i], release), locomotion.turn_entry_ik)
 		var pose := skeleton.get_bone_global_pose(leg.foot)
 		var ik_pose := skeleton.get_bone_global_pose(leg.ik_foot)
 		# The directional clips blend their IK ankles independently of the thigh and calf.
@@ -164,7 +177,7 @@ func update_pose(delta: float, locomotion: ALSLocomotion, local_acceleration: Ve
 		if ik_pose_weight > 0.0 and leg.has_previous_ik:
 			pose = pose.interpolate_with(leg.previous_ik, ik_pose_weight)
 		var error := _find_target(leg, pose, locks[i], grounded, landing_ik_weight, locomotion.stride_ik_weight,
-				delta, check_stance, curve_lock, locomotion.stop_settle[i], rifle_stance or locomotion.crouched, resting_crouch)
+				delta, check_stance, curve_lock, locomotion.stop_settle[i], rifle_stance or locomotion.crouched, resting_crouch, moving_crouch)
 		if leg.on_steps and resting_crouch > 0.0:
 			# Read support under the final locked sole, including a heel or toe
 			# that overhangs the edge of the ankle's tread.
@@ -190,6 +203,9 @@ func update_pose(delta: float, locomotion: ALSLocomotion, local_acceleration: Ve
 		var rest_limit := lerpf(-0.60, minf(-0.60, lower_tread), locomotion.crouch_weight)
 		hip_limit = lerpf(rest_limit, -0.32, smoothstep(0.0, 0.6, locomotion.previous_speed))
 	var desired_hip := clampf(lower_tread, hip_limit, 0.12)
+	if on_steps and moving_crouch > 0.0:
+		# CR_Als clamps the lower ankle trace before the 2 Hz pelvis spring.
+		desired_hip = lerpf(desired_hip, clampf(lower_tread, -0.30, 0.40), moving_crouch)
 	var planted_limit := 0.12
 	if standing_rifle or stopping or check_stance or on_slope:
 		for leg in legs:
@@ -235,15 +251,15 @@ func update_pose(delta: float, locomotion: ALSLocomotion, local_acceleration: Ve
 			leg.has_last_foot = true
 	return misplaced_foot
 
-func _steering_weight(delta: float, locomotion: ALSLocomotion, local_acceleration: Vector3, moving_on_ground: bool) -> float:
-	var travel := Basis(Vector3.UP, -locomotion.heading) * motor.ground_velocity
+func _steering_weight(delta: float, body_turn_rate: float, moving_on_ground: bool) -> float:
+	var travel := motor.ground_velocity
+	var direction := travel.normalized() if moving_on_ground and not travel.is_zero_approx() else Vector3.ZERO
 	var turn_rate := 0.0
-	if moving_on_ground and travel.length_squared() > 0.01:
-		# Lateral acceleration divided by speed is the rate of change of the travel heading.
-		turn_rate = minf(absf(travel.cross(local_acceleration).y) / travel.length_squared(), TAU)
-	# Keyboard steering arrives in corners. Average the rate across each corner
-	# so the support ankle doesn't re-lock between successive directions.
-	_walk_turn_rate = lerpf(_walk_turn_rate, turn_rate, 1.0 - exp(-delta / 0.14))
+	if direction != Vector3.ZERO and _previous_walk_direction != Vector3.ZERO:
+		turn_rate = maxf(body_turn_rate, _previous_walk_direction.angle_to(direction) / delta)
+	_previous_walk_direction = direction
+	# Average the full heading change so even a one-tick corner releases the plant.
+	_walk_turn_rate = minf(TAU, lerpf(_walk_turn_rate, turn_rate, 1.0 - exp(-delta / 0.14)))
 	return smoothstep(deg_to_rad(25.0), deg_to_rad(100.0), _walk_turn_rate)
 
 func _straddles_step(run_weight: float) -> bool:
@@ -317,7 +333,7 @@ func _max_planted_hip_offset(leg: Leg) -> float:
 	return target.y + sqrt(maxf(reach_sq - horizontal_sq, 0.0)) - hip.y
 
 func _find_target(leg: Leg, pose: Transform3D, contact: float, grounded: bool, landing_ik_weight: float, stride_ik_weight: float, delta: float,
-		check_stance: bool, curve_lock: bool, settle: float, use_dynamic_step_distance: bool, crouch: float) -> float:
+		check_stance: bool, curve_lock: bool, settle: float, use_ground_plant: bool, crouch: float, moving_crouch: float) -> float:
 	var animated := skeleton.global_transform * pose
 	if settle > 0.0:
 		animated = animated.interpolate_with(skeleton.global_transform * leg.standing, settle)
@@ -367,6 +383,16 @@ func _find_target(leg: Leg, pose: Transform3D, contact: float, grounded: bool, l
 		contact *= 1.0 - _slope_stride
 	var sole_height := leg.ankle_height / normal.y
 	leg.terrain_height = hit.position.y - motor.global_position.y + sole_height - leg.ankle_height
+	if leg.on_steps and moving_crouch > 0.0:
+		# The crouching rig traces vertically from mesh height. A tread beyond
+		# its 80 cm reach contributes zero offset to the pelvis and ankle.
+		ray.from = Vector3(probe.x, skeleton.global_position.y + FOOT_TRACE_ABOVE, probe.z)
+		ray.to = Vector3(probe.x, skeleton.global_position.y - 0.80, probe.z)
+		var tread := motor.get_world_3d().direct_space_state.intersect_ray(ray)
+		var rig_offset := 0.0
+		if not tread.is_empty() and tread.normal.y >= cos(motor.floor_max_angle):
+			rig_offset = tread.position.y - skeleton.global_position.y + leg.ankle_height * (1.0 / tread.normal.y - 1.0)
+		leg.terrain_height = lerpf(leg.terrain_height, rig_offset, moving_crouch)
 	if not leg.on_slope:
 		leg.terrain_height = clampf(leg.terrain_height, -0.30, 0.30)
 	leg.target = animated
@@ -462,11 +488,20 @@ func _find_target(leg: Leg, pose: Transform3D, contact: float, grounded: bool, l
 		# The stop curve eases the swing onto this same plant before locking.
 		leg.target.origin.y += lerpf(maxf(0.0, to_plane), to_plane, settle)
 		leg.target.origin = leg.target.origin.lerp(stride_position, _slope_stride)
+	elif motor.locomotion.turn_entry_ik > 0.0:
+		# Ease the swing relative to the hip while a tap changes the stride direction.
+		# The world-space plant is applied afterwards so a loaded foot stays put.
+		var hip := skeleton.get_bone_global_pose(leg.thigh).origin
+		var swing := skeleton.to_local(leg.target.origin) - hip
+		var filtered := leg.smooth_swing(swing, delta)
+		leg.target.origin = skeleton.to_global(hip + swing.lerp(filtered, motor.locomotion.turn_entry_ik))
 	else:
 		leg.has_swing_sample = false
 	if not leg.on_steps and _slope_stride <= 0.0:
 		leg.has_floor_offset = false
-	if curve_lock:
+	if leg.weight > 0.0 and not leg.on_slope and motor.locomotion.ground_turn_rate > 0.001:
+		_constrain_turn_anchor(leg, surface)
+	if curve_lock or motor.locomotion.moving_smooth:
 		# A rising lock curve means the foot is still travelling. ALS captures
 		# its last position at full contact, then only lets the lock decrease.
 		if contact >= 0.999 and (settle <= 0.0 or settle >= 0.999):
@@ -491,13 +526,15 @@ func _find_target(leg: Leg, pose: Transform3D, contact: float, grounded: bool, l
 				leg.releasing = true
 		if leg.releasing and leg.weight <= 0.0:
 			leg.releasing = false
-		if contact < 0.18:
+		if is_zero_approx(contact):
 			leg.planted = false
 		if contact >= 0.55 and not leg.planted and not leg.releasing:
 			leg.anchor = surface.global_transform.affine_inverse() * plant
 			leg.planted = true
 		var desired := clampf(contact, 0.0, 1.0) if leg.planted else 0.0
-		leg.weight = move_toward(leg.weight, desired, delta * (10.0 if leg.on_slope else 30.0))
+		var lock_rate := 10.0 if leg.on_slope else 30.0
+		# ALS releases an outgrown movement lock at five units per second.
+		leg.weight = move_toward(leg.weight, desired, delta * (5.0 if leg.releasing else lock_rate))
 	if leg.weight > 0.0:
 		var locked := surface.global_transform * leg.anchor
 		var lock_weight := smoothstep(0.0, 1.0, leg.weight) if leg.on_slope else leg.weight
@@ -506,19 +543,35 @@ func _find_target(leg: Leg, pose: Transform3D, contact: float, grounded: bool, l
 			var toe_offset := (locked.basis * leg.ankle_to_ball).y
 			var sole := maxf(leg.ankle_height, leg.ball_height - toe_offset)
 			leg.stair_ankle_y = lerpf(leg.stair_ankle_y, motor.global_position.y + sole, lock_weight)
-		# Compare the anchor to the ground-aligned animated foot before IK. The
-		# solved ankle already follows the anchor, even when that anchor is stale.
-		if check_stance and leg.planted and leg.weight >= 0.99:
-			var distance := locked.origin.distance_to(plant.origin)
-			# Each sole can rest on a different incline. ALS asks for a step
-			# when the planted foot is displaced. The terrain supplies its tilt.
+		# ALS dynamic transitions use the displacement of the locked ankle from
+		# the target socket. Sole rotation is handled by the foot-lock constraint.
+		if check_stance and leg.planted:
 			var inclined := not is_equal_approx(minf(normal.y, floor_normal.y), 1.0)
-			if use_dynamic_step_distance or leg.on_steps or inclined:
-				return distance / DYNAMIC_STEP_DISTANCE
-			var angle := locked.basis.get_rotation_quaternion().angle_to(plant.basis.get_rotation_quaternion())
-			return maxf(distance / STANCE_POSITION_TOLERANCE,
-					angle / STANCE_ANGLE_TOLERANCE)
+			if use_ground_plant or leg.on_steps or inclined:
+				if leg.weight >= 0.99:
+					return locked.origin.distance_to(plant.origin) / DYNAMIC_STEP_DISTANCE
+				return 0.0
+			var socket := skeleton.global_transform * leg.previous_ik if leg.has_previous_ik else animated
+			return locked.origin.distance_to(socket.origin) / DYNAMIC_STEP_DISTANCE
 	return 0.0
+
+# ALS ConstrainFootLock keeps the support ankle on its own side of the pelvis
+# and limits sole twist while the body continues to rotate after input release.
+func _constrain_turn_anchor(leg: Leg, surface: Node3D) -> void:
+	var anchor := surface.global_transform * leg.anchor
+	var axis := skeleton.global_basis * skeleton.get_bone_global_pose(pelvis).basis * leg.thigh_axis
+	var radial := anchor.origin - skeleton.global_position
+	var angle := Vector3(axis.x, 0, axis.z).signed_angle_to(Vector3(radial.x, 0, radial.z), Vector3.UP)
+	if absf(angle) > PI * 0.5:
+		var correction := Basis(Vector3.UP, clampf(angle, -PI * 0.5, PI * 0.5) - angle)
+		anchor.origin = skeleton.global_position + correction * radial
+		anchor.basis = correction * anchor.basis
+	var relative := anchor.basis.get_rotation_quaternion() * leg.target.basis.get_rotation_quaternion().inverse()
+	var twist := wrapf(2.0 * atan2(relative.y, relative.w), -PI, PI)
+	var limit := deg_to_rad(40.0)
+	if absf(twist) > limit:
+		anchor.basis = Basis(Vector3.UP, clampf(twist, -limit, limit) - twist) * anchor.basis
+	leg.anchor = surface.global_transform.affine_inverse() * anchor
 
 func _crouch_tread_offset(leg: Leg) -> float:
 	var ankle := leg.target.origin
@@ -643,6 +696,7 @@ func plant_mantle_foot(support: Node3D) -> void:
 	leg.planted = true
 
 func release_anchors() -> void:
+	_previous_walk_direction = Vector3.ZERO
 	_walk_turn_rate = 0.0
 	_slope_stride = 0.0
 	_step_stride = 0.0

@@ -2,9 +2,11 @@
 
 Godot ALS is a GDScript port of [ALS-Refactored](https://github.com/Sixze/ALS-Refactored). One character controller drives the player and the playground bots. A character can switch from carrying a box to aiming a pistol mid-stride because the gait and foot-contact phase are shared across overlays.
 
+![The unarmed Godot ALS character standing in the playground](.github/images/playground.png)
+
 ## Try the playground
 
-Open `project.godot` in Godot 4.8 (tested with 4.8 RC1) and press **F5**. Walk, jog, or sprint across slopes, mantle a ledge, and try a high fall for a landing roll or Jolt ragdoll recovery. The blue **AI Example** area has seven bots using the same animation system.
+Open `project.godot` in Godot 4.8 (tested with 4.8 RC2) and press **F5**. Walk, jog, or sprint across slopes, mantle a ledge, and try a high fall for a landing roll or Jolt ragdoll recovery. The blue **AI Example** area has seven bots using the same animation system.
 
 | Action | Keyboard and mouse |
 | --- | --- |

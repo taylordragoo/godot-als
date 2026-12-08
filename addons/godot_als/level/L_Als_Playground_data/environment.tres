@@ -1,6 +1,6 @@
 [gd_resource type="Environment" format=3 uid="uid://c48csiiiemkdo"]
 
-[ext_resource type="Shader" path="res://addons/godot_als/level/sky/ue2godot_sky_plus.gdshader" id="1"]
+[ext_resource type="Shader" uid="uid://crr0dteos7kd6" path="res://addons/godot_als/level/sky/ue2godot_sky_plus.gdshader" id="1"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_1"]
 shader = ExtResource("1")

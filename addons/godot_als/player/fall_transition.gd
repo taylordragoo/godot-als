@@ -1,6 +1,6 @@
 extends RefCounted
 
-## Carry the outgoing pose and joint velocities across the ALS fall and touchdown transitions.
+## Carry the outgoing pose and joint velocities across an inertialized animation transition.
 
 var _rig: Skeleton3D
 var _previous: Array[Transform3D] = []
@@ -35,8 +35,8 @@ func capture_outgoing() -> void:
 	for i in _outgoing.size():
 		_outgoing[i] = _rig.get_bone_pose(i)
 
-func remember_air_pose(delta: float) -> void:
-	# The floor solver keeps its own spring across touchdown. Cache the animation before IK.
+func remember_evaluated_pose(delta: float) -> void:
+	# Retain the raw animation before the floor solver or overlay modifiers adjust it.
 	var older := _previous
 	_previous = _outgoing
 	_outgoing = older

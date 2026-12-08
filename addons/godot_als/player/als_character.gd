@@ -27,6 +27,7 @@ const GROUND_PREDICTION := preload("res://addons/godot_als/player/ground_predict
 @onready var traversal: ALSTraversal = $Traversal
 @onready var ragdoll: ALSRagdoll = $Ragdoll
 @onready var feet: ALSFootPlacement = $Feet
+@onready var _unarmed_look := preload("unarmed_look.gd").new(feet.skeleton)
 @onready var rifle: ALSRifleOverlay = $Rifle
 @onready var pistol: ALSPistolOverlay = $Pistol
 @onready var carry_overlay: ALSCarryOverlay = $CarryOverlay
@@ -116,6 +117,7 @@ func _set_crouched(value: bool) -> void:
 	_collider.position.y = _capsule.height * 0.5
 
 func respawn() -> void:
+	_unarmed_look.reset()
 	_skin.stop()
 	ragdoll.reset()
 	_set_crouched(false)
@@ -143,6 +145,7 @@ func _reset_spawn_facing() -> void:
 func _advance_ragdoll(delta: float) -> bool:
 	if ragdoll.state == ALSRagdoll.State.INACTIVE:
 		return false
+	_unarmed_look.reset()
 	_skin.stop()
 	ragdoll.advance(delta)
 	gait = "Ragdoll" if ragdoll.state == ALSRagdoll.State.SIMULATING else "Getting up"
@@ -155,12 +158,13 @@ func _gait_speed(walking: bool, sprinting: bool) -> float:
 		return walk_speed
 	return sprint_speed if sprinting else run_speed
 
-## Both controllers supply a world-space horizontal direction of at most unit length.
 func _advance_locomotion(delta: float, direction: Vector3, walking: bool, wants_sprint: bool,
 		aiming: bool, jump_pressed := false, keyboard_steering := false) -> void:
 	var strength := direction.length()
 	var driven := not direction.is_zero_approx()
 	var requested := _gait_speed(walking, wants_sprint)
+	# ALS limits speed from analog input while acceleration still follows stick strength.
+	var input_speed := maxf(MIN_ANALOG_SPEED, requested * strength)
 	var planar := Vector3(velocity.x, 0, velocity.z)
 	var holding_prop := rifle.equipped or rifle.visible or pistol.equipped or carry_overlay.prop.is_visible_in_tree()
 	if holding_prop or traversal.action == ALSTraversal.Action.MANTLE or locomotion.is_exiting_mantle():
@@ -168,6 +172,7 @@ func _advance_locomotion(delta: float, direction: Vector3, walking: bool, wants_
 	else:
 		_skin.stop()
 	if traversal.action != ALSTraversal.Action.NONE:
+		_unarmed_look.reset()
 		var rolling := traversal.action == ALSTraversal.Action.ROLL
 		gait = "Roll" if rolling else traversal.band + " mantle"
 		traversal.advance_action(delta, driven)
@@ -202,12 +207,11 @@ func _advance_locomotion(delta: float, direction: Vector3, walking: bool, wants_
 			braking += friction * _landing_friction_factor * speed_before_move
 			_landing_brake_time = maxf(0.0, _landing_brake_time - delta)
 		if keyboard_steering:
-			var target_speed := requested * strength
-			var rate := input_acceleration if target_speed >= speed_before_move else braking
-			planar = direction.normalized() * move_toward(speed_before_move, target_speed, rate * delta)
+			var rate := input_acceleration if input_speed >= speed_before_move else braking
+			planar = direction.normalized() * move_toward(speed_before_move, input_speed, rate * delta)
 		elif driven:
 			# CharacterMovement turns the existing velocity with ground friction, then adds input acceleration.
-			var speed_limit := maxf(requested * strength, speed_before_move - braking * delta)
+			var speed_limit := maxf(input_speed, speed_before_move - braking * delta)
 			planar = planar.lerp(direction.normalized() * speed_before_move, minf(delta * friction, 1.0))
 			planar = (planar + direction * input_acceleration * delta).limit_length(speed_limit)
 		else:
@@ -224,7 +228,6 @@ func _advance_locomotion(delta: float, direction: Vector3, walking: bool, wants_
 		var air_acceleration := AIR_ACCELERATION
 		if speed_before_move < AIR_BOOST_SPEED:
 			air_acceleration *= AIR_BOOST_MULTIPLIER
-		var input_speed := maxf(MIN_ANALOG_SPEED, requested * strength)
 		var speed_limit := maxf(speed_before_move, input_speed)
 		var end_planar := (planar + direction * air_acceleration * delta).limit_length(speed_limit)
 		air_velocity_remainder = (end_planar - planar) * 0.5
@@ -328,10 +331,10 @@ func _advance_locomotion(delta: float, direction: Vector3, walking: bool, wants_
 	locomotion.pistol_stance_time = pistol.stance_time
 	locomotion.rifle_stance_time = rifle.stance_time
 	var velocity_facing := rotation_mode == RotationMode.VELOCITY_DIRECTION
-	var facing_direction := measured if speed > 0.10 else direction
+	var facing_direction := measured if speed >= 0.01 else direction
 	var travel_heading := atan2(facing_direction.x, facing_direction.z)
 	locomotion.update_pose(delta, pose_velocity, normalized_accel, view_heading, travel_heading, velocity_facing,
-			sprint_override, driven, is_on_floor(), support_yaw, sprint_amount, launched, _landing_proximity(),
+			wants_sprint, driven, is_on_floor(), support_yaw, sprint_amount, launched, _landing_proximity(),
 			_floor_body is AnimatableBody3D or _floor_body is RigidBody3D, speed >= walk_speed + 0.10, wants_sprint and speed >= run_speed + 0.10)
 	var local_accel := Basis(Vector3.UP, -locomotion.heading) * acceleration
 	local_accel.x *= 1.0 - sprint_amount # The sprint clip has its own authored lateral lean.
@@ -352,6 +355,13 @@ func _advance_locomotion(delta: float, direction: Vector3, walking: bool, wants_
 		rifle.update_pose(delta, view_pitch, yaw, sprint)
 		pistol.update_pose(delta, view_pitch, yaw, sprint)
 		carry_overlay.apply_pose(yaw)
+	if current_overlay() == Overlay.DEFAULT and not locomotion.is_standing_up():
+		var look_heading := view_heading
+		if velocity_facing:
+			look_heading = atan2(direction.x, direction.z) if driven else locomotion.heading
+		_unarmed_look.update(delta, 0.0 if velocity_facing else view_pitch, look_heading, locomotion.heading, driven)
+	else:
+		_unarmed_look.reset()
 	if not is_on_floor():
 		gait = "Airborne"
 	elif locomotion.is_turning():

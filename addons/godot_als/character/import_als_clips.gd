@@ -42,6 +42,7 @@ func _post_import(scene: Node) -> Object:
 	var library := player.get_animation_library(&"")
 	var standing := player.get_animation(&"stand_pose")
 	library.add_animation(&"crouch_stop_overlay", _additive_clip(skeleton, player.get_animation(&"crouch_stop"), standing))
+	library.add_animation(&"quick_step_left_overlay", _additive_clip(skeleton, player.get_animation(&"quick_step_left"), standing))
 	library.add_animation(&"roll_step_overlay", _additive_clip(skeleton, player.get_animation(&"roll_recovery_step"), standing))
 	for impact in ["light", "heavy"]:
 		var landing := player.get_animation("land_" + impact + "_additive")

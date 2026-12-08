@@ -17,6 +17,7 @@ var yaw := 0.0
 var pitch := deg_to_rad(-10)
 var shoulder := 1.0
 var centered := false
+var unarmed := false
 var _center_weight := 0.0
 var _blend_start := 0.0
 var _blend_target := 0.0
@@ -68,7 +69,9 @@ func update_camera(delta: float, pivot_height := 1.48, aim_weight := 0.0,
 		var alpha := lerpf(MODE_BLEND[i], MODE_BLEND[i + 1], sample - i)
 		_center_weight = lerpf(_blend_start, _blend_target, alpha)
 	var level := Basis(Vector3.UP, yaw)
-	var height_offset := lerpf(lerpf(0.09, 0.04, _center_weight), -0.03, aim_weight)
+	# The default overlay's aimed camera settles 2 m behind the character,
+	# around 1.52 m above the floor on level ground.
+	var height_offset := lerpf(lerpf(0.09, 0.04, _center_weight), 0.04 if unarmed else -0.03, aim_weight)
 	var desired := motor.global_position + Vector3.UP * (pivot_height + height_offset) + pivot_offset
 	var error := level.inverse() * (desired - _pivot)
 	for i in 3:
@@ -78,7 +81,7 @@ func update_camera(delta: float, pivot_height := 1.48, aim_weight := 0.0,
 	_shoulder_sign = lerpf(_shoulder_sign, shoulder, 1.0 - exp(-10.0 * delta))
 	_side = _shoulder_sign * lerpf(shoulder_distance * (1.0 - _center_weight), aim_shoulder_distance, aim_weight)
 	var boom := lerpf(boom_length, centered_boom_length, _center_weight)
-	var offset := aim.x * _side + aim.z * lerpf(boom, aim_boom_length, aim_weight)
+	var offset := aim.x * _side + aim.z * lerpf(boom, 2.0 if unarmed else aim_boom_length, aim_weight)
 	# Start at the character even if the lagged pivot is already behind a wall.
 	var arm := _pivot + offset - desired
 	_query.transform = Transform3D(Basis.IDENTITY, desired)

@@ -1,14 +1,14 @@
 [gd_scene format=3 uid="uid://1hd6ampay37e"]
 
-[ext_resource type="Environment" path="res://addons/godot_als/level/L_Als_Playground_data/environment.tres" id="1"]
+[ext_resource type="Environment" uid="uid://c48csiiiemkdo" path="res://addons/godot_als/level/L_Als_Playground_data/environment.tres" id="1"]
 [ext_resource type="CameraAttributesPractical" path="res://addons/godot_als/level/L_Als_Playground_data/camera_attributes.tres" id="2"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_Wall_2x20.res" id="3"]
-[ext_resource type="Material" path="res://addons/godot_als/level/L_Als_Playground_data/materials/MID_M_Als_Tiles_0_042ea38f82f8.tres" id="4"]
+[ext_resource type="Material" uid="uid://bl1r5hj5lr6tc" path="res://addons/godot_als/level/L_Als_Playground_data/materials/MID_M_Als_Tiles_0_042ea38f82f8.tres" id="4"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_Pillar.res" id="5"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_Floor_20x20.res" id="19"]
-[ext_resource type="Material" path="res://addons/godot_als/level/L_Als_Playground_data/materials/MID_M_Als_Tiles_0_75bdb02c1986.tres" id="20"]
+[ext_resource type="Material" uid="uid://csvbxp6mpq2oa" path="res://addons/godot_als/level/L_Als_Playground_data/materials/MID_M_Als_Tiles_0_75bdb02c1986.tres" id="20"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_Block_2x2.res" id="29"]
-[ext_resource type="Material" path="res://addons/godot_als/level/L_Als_Playground_data/materials/MID_M_Als_Tiles_0_16faf00c6858.tres" id="30"]
+[ext_resource type="Material" uid="uid://dnjm73yi28yxe" path="res://addons/godot_als/level/L_Als_Playground_data/materials/MID_M_Als_Tiles_0_16faf00c6858.tres" id="30"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_Arch_01.res" id="41"]
 [ext_resource type="Material" path="res://addons/godot_als/level/materials/M_Als_Transluent.tres" id="43"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_Crate.res" id="48"]
@@ -24,28 +24,24 @@
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_Stairs_01.res" id="76"]
 [ext_resource type="Shape3D" path="res://addons/godot_als/level/meshes/SM_Als_Stairs_01_collision.res" id="77"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_Wall_3x5.res" id="79"]
-[ext_resource type="Material" path="res://addons/godot_als/level/L_Als_Playground_data/materials/MID_M_Als_Tiles_0_7911b25425f3.tres" id="83"]
+[ext_resource type="Material" uid="uid://dbv6icb43ky8v" path="res://addons/godot_als/level/L_Als_Playground_data/materials/MID_M_Als_Tiles_0_7911b25425f3.tres" id="83"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_Rock.res" id="90"]
 [ext_resource type="Shape3D" path="res://addons/godot_als/level/meshes/SM_Als_Rock_collision.res" id="91"]
-[ext_resource type="Material" path="res://addons/godot_als/level/L_Als_Playground_data/materials/MID_M_Als_Tiles_0_82fde9a59d34.tres" id="98"]
+[ext_resource type="Material" uid="uid://b270i2ajthwa3" path="res://addons/godot_als/level/L_Als_Playground_data/materials/MID_M_Als_Tiles_0_82fde9a59d34.tres" id="98"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_TitleBoard.res" id="105"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_Arch_02.res" id="121"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_Block_3x3.res" id="124"]
-[ext_resource type="Material" path="res://addons/godot_als/level/L_Als_Playground_data/materials/MID_M_Als_Tiles_0_c725390f6568.tres" id="125"]
+[ext_resource type="Material" uid="uid://c7hqn8pib7ymi" path="res://addons/godot_als/level/L_Als_Playground_data/materials/MID_M_Als_Tiles_0_c725390f6568.tres" id="125"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_Bench.res" id="150"]
-[ext_resource type="Material" path="res://addons/godot_als/level/L_Als_Playground_data/materials/MID_M_Als_Tiles_0_4cc18a3e50d9.tres" id="155"]
+[ext_resource type="Material" uid="uid://jkrnvdbtyie4" path="res://addons/godot_als/level/L_Als_Playground_data/materials/MID_M_Als_Tiles_0_4cc18a3e50d9.tres" id="155"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_Fountain_01.res" id="160"]
 [ext_resource type="Shape3D" path="res://addons/godot_als/level/meshes/SM_Als_Fountain_01_collision.res" id="161"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_Stairs_02.res" id="163"]
 [ext_resource type="Shape3D" path="res://addons/godot_als/level/meshes/SM_Als_Stairs_02_collision.res" id="164"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/L_Als_Playground_data/terrain/Landscape1/chunk_0_0.res" id="183"]
 [ext_resource type="Shape3D" path="res://addons/godot_als/level/L_Als_Playground_data/terrain/Landscape1/chunk_0_0_collision.res" id="184"]
-[ext_resource type="PackedScene" path="res://addons/godot_als/player/player.tscn" id="Player"]
 [ext_resource type="PackedScene" path="res://addons/godot_als/ai/bot.tscn" id="Bot"]
-
-[sub_resource type="NavigationMesh" id="BotNavigation"]
-vertices = PackedVector3Array(-9, 0, -9, -9, 0, 9, 9, 0, 9, 9, 0, -9)
-polygons = [PackedInt32Array(0, 1, 2, 3)]
+[ext_resource type="PackedScene" path="res://addons/godot_als/player/player.tscn" id="Player"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_1"]
 size = Vector3(0.5, 2, 20)
@@ -334,6 +330,10 @@ size = Vector3(1, 2.5, 1)
 [sub_resource type="BoxShape3D" id="BoxShape3D_168"]
 size = Vector3(0.5, 2, 20)
 
+[sub_resource type="NavigationMesh" id="BotNavigation"]
+vertices = PackedVector3Array(-9, 0, -9, -9, 0, 9, 9, 0, 9, 9, 0, -9)
+polygons = [PackedInt32Array(0, 1, 2, 3)]
+
 [sub_resource type="BoxShape3D" id="BoxShape3D_2"]
 size = Vector3(1, 2.5, 1)
 
@@ -573,6 +573,7 @@ transform = Transform3D(-0.70710677, 0, -0.70710677, 0, 1, 0, 0.70710677, 0, -0.
 
 [node name="Player" parent="PlayerStart" unique_id=1834328210 instance=ExtResource("Player")]
 transform = Transform3D(-0.16010582, 0, 0.9870999, 0, 1, 0, -0.9870999, 0, -0.16010582, 2.3881893, -0.9, 19.649353)
+sprint_steer_degrees_per_second = 120.0
 
 [node name="Environment" type="Node3D" parent="." unique_id=143136034]
 
@@ -1697,43 +1698,74 @@ vertical_alignment = 2
 
 [node name="AI" type="Node3D" parent="Environment_2" unique_id=726077744]
 
-[node name="BotNavigation" type="NavigationRegion3D" parent="Environment_2/AI"]
-position = Vector3(-20, 0, 20)
+[node name="BotNavigation" type="NavigationRegion3D" parent="Environment_2/AI" unique_id=1038665223]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 0, 20)
 navigation_mesh = SubResource("BotNavigation")
 
-[node name="Aiming" parent="Environment_2/AI/BotNavigation" instance=ExtResource("Bot")]
-position = Vector3(3, 0.01, 0)
+[node name="Aiming" parent="Environment_2/AI/BotNavigation" unique_id=1217401805 instance=ExtResource("Bot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0.01, 0)
+desired_gait = 1
+desired_overlay = 0
+crouching = false
 aim_at_target = true
+roam_radius = 10.0
+wait_time = 4.0
 
-[node name="Sprinter" parent="Environment_2/AI/BotNavigation" instance=ExtResource("Bot")]
-position = Vector3(2, 0.01, 0)
+[node name="Sprinter" parent="Environment_2/AI/BotNavigation" unique_id=1439943966 instance=ExtResource("Bot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.01, 0)
 desired_gait = 2
+desired_overlay = 0
+crouching = false
+aim_at_target = false
+roam_radius = 10.0
+wait_time = 4.0
 desired_rotation_mode = 1
 
-[node name="CrouchedPistol" parent="Environment_2/AI/BotNavigation" instance=ExtResource("Bot")]
-position = Vector3(1, 0.01, 0)
+[node name="CrouchedPistol" parent="Environment_2/AI/BotNavigation" unique_id=1695737751 instance=ExtResource("Bot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0.01, 0)
+desired_gait = 1
 desired_overlay = 2
 crouching = true
 aim_at_target = true
+roam_radius = 10.0
+wait_time = 4.0
 
-[node name="Box" parent="Environment_2/AI/BotNavigation" instance=ExtResource("Bot")]
-position = Vector3(0, 0.01, 0)
+[node name="Box" parent="Environment_2/AI/BotNavigation" unique_id=2075572815 instance=ExtResource("Bot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
+desired_gait = 0
 desired_overlay = 6
-desired_gait = 0
+crouching = false
+aim_at_target = false
+roam_radius = 10.0
+wait_time = 4.0
 
-[node name="Injured" parent="Environment_2/AI/BotNavigation" instance=ExtResource("Bot")]
-position = Vector3(-1, 0.01, 0)
-desired_overlay = 5
+[node name="Injured" parent="Environment_2/AI/BotNavigation" unique_id=425464314 instance=ExtResource("Bot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0.01, 0)
 desired_gait = 0
+desired_overlay = 5
+crouching = false
+aim_at_target = false
+roam_radius = 10.0
+wait_time = 4.0
 desired_rotation_mode = 1
 
-[node name="Torch" parent="Environment_2/AI/BotNavigation" instance=ExtResource("Bot")]
-position = Vector3(-2, 0.01, 0)
-desired_overlay = 4
+[node name="Torch" parent="Environment_2/AI/BotNavigation" unique_id=44150903 instance=ExtResource("Bot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0.01, 0)
 desired_gait = 0
+desired_overlay = 4
+crouching = false
+aim_at_target = false
+roam_radius = 10.0
+wait_time = 4.0
 
-[node name="Jogger" parent="Environment_2/AI/BotNavigation" instance=ExtResource("Bot")]
-position = Vector3(-3, 0.01, 0)
+[node name="Jogger" parent="Environment_2/AI/BotNavigation" unique_id=1232051157 instance=ExtResource("Bot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0.01, 0)
+desired_gait = 1
+desired_overlay = 0
+crouching = false
+aim_at_target = false
+roam_radius = 10.0
+wait_time = 4.0
 
 [node name="B_Als_StaticObject6" type="MeshInstance3D" parent="Environment_2/AI" unique_id=949897124]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0, 30)
@@ -2639,7 +2671,7 @@ font_size = 64
 outline_size = 0
 
 [node name="TextRenderActor4" type="Label3D" parent="Environment_2/Center" unique_id=499130671]
-transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -29.37, 2.475, 2.35)
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -29.373434, 2.6086965, 2.1786058)
 pixel_size = 0.00227273
 shaded = true
 alpha_cut = 1
@@ -2660,7 +2692,7 @@ vertical_alignment = 0
 line_spacing = 28.6
 
 [node name="TextRenderActor5" type="Label3D" parent="Environment_2/Center" unique_id=1590865101]
-transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -29.37, 2.475, 2.35)
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -29.37, 1.8009117, -1.1685064)
 pixel_size = 0.00227273
 shaded = true
 alpha_cut = 1
@@ -2682,7 +2714,7 @@ pixel_size = 0.00397727
 shaded = true
 alpha_cut = 1
 modulate = Color(0.9569, 0.6784, 0.2353, 1)
-text = "Advanced Locomotion System Refactored"
+text = "Godot Advanced Locomotion System"
 font_size = 64
 outline_size = 0
 
