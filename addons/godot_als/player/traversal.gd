@@ -138,11 +138,13 @@ func _try_ledge(in_air: bool, reach_basis: Basis, reach: float, max_height: floa
 	var motion := reach_basis.z * (shape.radius + reach + 0.01)
 	var face := _sweep(_face_shape, start, motion)
 	var wall: CollisionObject3D = instance_from_id(face.collider_id) if face else null
-	var valid_face: bool = wall != null and face.normal.y < cos(body.floor_max_angle)
-	if valid_face:
+	var valid_face: bool = (wall != null and face.normal.y < cos(body.floor_max_angle)
+			and wall.get_meta(&"can_character_step_up", true))
+	# ALS's transform-driven meshes report zero component velocity. Jolt infers
+	# AnimatableBody3D velocity from their travel so that riders follow them.
+	if valid_face and not wall is AnimatableBody3D:
 		var state := PhysicsServer3D.body_get_direct_state(face.rid)
-		valid_face = (state != null and state.linear_velocity.length_squared() <= MAX_LEDGE_SPEED * MAX_LEDGE_SPEED
-				and wall.get_meta(&"can_character_step_up", true))
+		valid_face = state != null and state.linear_velocity.length_squared() <= MAX_LEDGE_SPEED * MAX_LEDGE_SPEED
 	if draw:
 		debug.record(&"wall", debug.View.MANTLE, Transform3D(reach_basis, start), motion,
 				face.get("fraction", 1.0), debug.FORWARD_SWEEP, _face_shape, face.point if valid_face else Vector3.INF, debug.CYAN)
