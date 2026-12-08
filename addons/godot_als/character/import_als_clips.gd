@@ -15,6 +15,11 @@ func _post_import(scene: Node) -> Object:
 	scene.add_child(curves)
 	curves.owner = scene
 
+	# The graph seeks clips explicitly each physics tick. Sample short notify windows
+	# alongside the pose so footsteps follow the same clip times and blend weights.
+	for side in ["left", "right"]:
+		scene.set_meta("footstep_" + side, 0.0)
+
 	for clip: Dictionary in document.animations:
 		for key: String in clip.extras.curves:
 			curves.set_meta(key, 0.0)
@@ -28,6 +33,24 @@ func _post_import(scene: Node) -> Object:
 		animation.set_meta("source_asset", extras.source_asset)
 		animation.set_meta("source_additive_type", extras.source_additive_type)
 		animation.set_meta("authored_curves", extras.curves.keys())
+		for side in ["left", "right"]:
+			var track := animation.add_track(Animation.TYPE_VALUE)
+			animation.track_set_path(track, NodePath(".:metadata/footstep_" + side))
+			animation.track_set_interpolation_type(track, Animation.INTERPOLATION_NEAREST)
+			animation.track_set_interpolation_loop_wrap(track, false)
+			animation.track_insert_key(track, 0.0, 0.0)
+			for event: Array in extras.get("footstep_notifies", []):
+				if event[1] != side:
+					continue
+				var time: float = event[0]
+				# Bracket the edges so nearest-key sampling switches at the notify time.
+				if time > 0.001:
+					animation.track_insert_key(track, time - 0.001, 0.0)
+				var strength := 1.0 / maxf(0.01, event[2])
+				animation.track_insert_key(track, time, strength)
+				var end := minf(time + 0.05, animation.length)
+				animation.track_insert_key(track, end - 0.001, strength)
+				animation.track_insert_key(track, end, 0.0)
 		for marker: Array in extras.sync_markers:
 			animation.add_marker(marker[0], marker[1])
 		for key in curves.get_meta_list():

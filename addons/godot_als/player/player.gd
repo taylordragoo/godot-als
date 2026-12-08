@@ -1,13 +1,18 @@
 class_name ALSPlayer
 extends ALSCharacter
 
+signal debug_display_changed
+
 const SPRINT_HOLD_TIME := 0.2
 const MOVE_ACTIONS := [&"move_forward", &"move_back", &"move_left", &"move_right"]
+@export var show_playground_hud := false
 @export_range(15.0, 240.0, 1.0, "degrees") var sprint_steer_degrees_per_second := 120.0
 @onready var rig: ALSShoulderCamera = $ShoulderCamera
 @onready var overlay_menu: ALSOverlayMenu = $OverlayUI/Menu
 var controlled := true
 var _reset_requested := false
+var _ragdoll_toggle_requested := false
+var _ragdoll_camera_blend := 0.0
 var _gamepad_movement := false
 var _pad_hold_time := -1.0
 var _pad_roll_tap := false
@@ -31,6 +36,20 @@ func _input(event: InputEvent) -> void:
 				break
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and event.shift_pressed and rig.camera.is_current():
+		var code: Key = event.physical_keycode if event.physical_keycode else event.keycode
+		if code >= KEY_KP_0 and code <= KEY_KP_8:
+			code = (KEY_0 + (code - KEY_KP_0)) as Key
+		if code >= KEY_0 and code <= KEY_8:
+			get_viewport().set_input_as_handled()
+			if not event.echo:
+				if not debug_view:
+					debug_view = DebugView.new()
+					debug_view.visible = false
+					add_child(debug_view)
+				debug_view.toggle(code - KEY_0)
+				debug_display_changed.emit()
+			return
 	if overlay_menu.visible:
 		if event.is_action_released(&"overlay_menu"):
 			overlay_menu.confirm()
@@ -69,6 +88,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif controlled and event.is_action_pressed(&"toggle_rotation_mode"):
 		desired_rotation_mode = (RotationMode.VELOCITY_DIRECTION if desired_rotation_mode == RotationMode.VIEW_DIRECTION
 				else RotationMode.VIEW_DIRECTION)
+	elif controlled and event.is_action_pressed(&"toggle_ragdoll"):
+		_ragdoll_toggle_requested = true
 	elif event.is_action_pressed(&"respawn"):
 		_reset_requested = true
 
@@ -83,6 +104,8 @@ func _clear_pad_gesture() -> void:
 	_pad_roll_tap = false
 
 func respawn() -> void:
+	_ragdoll_camera_blend = 0.0
+	_ragdoll_toggle_requested = false
 	_clear_pad_gesture()
 	_roll_camera_aim = 0.0
 	_unarmed_camera_blend = 0.0
@@ -101,6 +124,9 @@ func _physics_process(delta: float) -> void:
 	if _reset_requested or global_position.y < -8.0:
 		respawn()
 		_reset_requested = false
+	if _ragdoll_toggle_requested:
+		_ragdoll_toggle_requested = false
+		toggle_ragdoll()
 	var stick := Vector2.ZERO
 	if controlled:
 		stick = Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back")
@@ -159,6 +185,7 @@ func _physics_process(delta: float) -> void:
 		elif controlled and not locomotion.crouched:
 			traversal.try_mantle(direction, mantle_pressed)
 	_advance_locomotion(delta, direction, walking, wants_sprint, aiming, jump_pressed, keyboard_steering)
+	ragdoll.blend_air_release(delta)
 	_update_camera(delta)
 
 func _wants_aim() -> bool:
@@ -187,16 +214,19 @@ func _update_camera(delta: float) -> void:
 	if framing_mode == RotationMode.AIMING or traversal.action != ALSTraversal.Action.NONE or ragdoll.state != ALSRagdoll.State.INACTIVE:
 		framing_mode = desired_rotation_mode
 	rig.centered = framing_mode == RotationMode.VELOCITY_DIRECTION
-	if ragdoll.state == ALSRagdoll.State.SIMULATING:
+	var simulating := ragdoll.state == ALSRagdoll.State.SIMULATING
+	# AB_Als_Camera blends into its ragdoll curves over 1 s and out over 0.4 s.
+	_ragdoll_camera_blend = move_toward(_ragdoll_camera_blend, float(simulating), delta / (1.0 if simulating else 0.4))
+	if _ragdoll_camera_blend > 0.0 or ragdoll.state == ALSRagdoll.State.GETTING_UP or locomotion.is_standing_up():
 		_unarmed_camera_blend = 0.0
 		_roll_camera_aim = 0.0
-		rig.update_camera(delta, ragdoll.pelvis.global_position.y - global_position.y + 0.35)
-	elif ragdoll.state == ALSRagdoll.State.GETTING_UP or locomotion.is_standing_up():
-		_unarmed_camera_blend = 0.0
-		_roll_camera_aim = 0.0
-		var hips := feet.skeleton.to_global(feet.skeleton.get_bone_global_pose(feet.pelvis).origin)
-		var height := hips.y - global_position.y
-		rig.update_camera(delta, height + lerpf(0.35, 0.52, smoothstep(0.42, 0.96, height)))
+		var head := feet.skeleton.to_global(feet.skeleton.get_bone_global_pose(ragdoll.head.get_bone_id()).origin)
+		if simulating:
+			head = (ragdoll.head.global_transform * ragdoll.head.body_offset.affine_inverse()).origin
+		var midpoint := (head - global_position) * 0.5
+		var weight := smoothstep(0.0, 1.0, _ragdoll_camera_blend)
+		var half_lives := Vector3(0.1, 0.05, 0.1).lerp(Vector3(0.15, 0.05, 0.15), weight)
+		rig.update_camera(delta, 0.0, 0.0, midpoint, half_lives, weight)
 	elif traversal.action == ALSTraversal.Action.MANTLE or locomotion.is_exiting_mantle():
 		# ALS frames the midpoint of the animated root and head through the pull-up.
 		var skeleton := feet.skeleton

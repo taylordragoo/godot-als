@@ -20,7 +20,7 @@ func _init(skeleton: Skeleton3D) -> void:
 func reset() -> void:
 	_initialized = false
 
-func update(delta: float, view_pitch: float, view_yaw: float, heading: float, driven: bool) -> void:
+func update(delta: float, view_pitch: float, view_yaw: float, heading: float, driven: bool, weight := 1.0) -> void:
 	# Godot's positive yaw turns left. The authored yaw axis increases to the right.
 	var target := clampf(-angle_difference(heading, view_yaw), -deg_to_rad(175.0), deg_to_rad(175.0))
 	if _initialized:
@@ -55,6 +55,8 @@ func update(delta: float, view_pitch: float, view_yaw: float, heading: float, dr
 	var previous := Quaternion.IDENTITY
 	for i in _bones.size():
 		var offset := forward.rotation_track_interpolate(i, time).slerp(tilted.rotation_track_interpolate(i, time), amount)
+		if weight < 1.0:
+			offset = Quaternion.IDENTITY.slerp(offset, weight)
 		var bone := _bones[i]
 		# The samples are cumulative mesh-space offsets. The parent has
 		# already rotated this child, so apply only the remaining rotation.

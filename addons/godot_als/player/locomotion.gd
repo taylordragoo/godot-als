@@ -85,7 +85,7 @@ var _roll_stride_time := -1.0
 var _roll_sprint_entry := 0.0
 var _sprint_acceleration := 0.0
 var _standing_up_time := -1.0
-var _standing_up_weight := 0.0
+var standing_up_weight := 0.0
 var action_node := AnimationNodeAnimation.new()
 var _adjust_clip := AnimationNodeAnimation.new()
 var _additive_action := false
@@ -416,10 +416,11 @@ func begin_traversal(clip: StringName, from_snapshot := false) -> void:
 			_sprint_target = true
 			_sprint_progress = 0.0
 	_fall_transition.reset()
-	_blend_traversal_entry = from_snapshot or clip == &"roll"
+	_blend_traversal_entry = clip == &"roll"
 	if _blend_traversal_entry:
-		# Include the final physics pose or the airborne foot and pelvis placement.
+		# Include the outgoing foot and pelvis placement.
 		_fall_transition.capture_outgoing()
+	if from_snapshot or _blend_traversal_entry:
 		_traversal_weight = 1.0
 	var node := graph.get_node("traversal_clip") as AnimationNodeAnimation
 	node.animation = clip
@@ -501,7 +502,7 @@ func end_roll(blend_out: float, play_rate: float, driven: bool, blocked: bool) -
 func end_get_up(blend_out: float, play_rate: float) -> void:
 	end_traversal(blend_out, play_rate)
 	_standing_up_time = 0.0
-	_standing_up_weight = 1.0
+	standing_up_weight = 1.0
 
 func update_pose(delta: float, velocity: Vector3, normalized_accel: Vector3, view_heading: float, travel_heading: float,
 		velocity_facing: bool, wants_sprint: bool, driven: bool, grounded: bool, base_yaw: float, sprint_amount: float,
@@ -662,10 +663,10 @@ func update_pose(delta: float, velocity: Vector3, normalized_accel: Vector3, vie
 		_standing_up_time += delta * 1.2
 		_seek("standing_up", _standing_up_time)
 		if driven or not grounded or _standing_up_time >= player.get_animation(&"crouch_to_stand").length:
-			_standing_up_weight = move_toward(_standing_up_weight, 0.0, delta / 0.20)
-		if _standing_up_weight <= 0.0:
+			standing_up_weight = move_toward(standing_up_weight, 0.0, delta / 0.20)
+		if standing_up_weight <= 0.0:
 			_standing_up_time = -1.0
-	_weight("get_up_recovery", _standing_up_weight)
+	_weight("get_up_recovery", standing_up_weight)
 	# The ALS grounded Roll state samples frame 45 beneath the fading montage.
 	_roll_recovery_left = maxf(0.0, _roll_recovery_left - delta) if grounded else 0.0
 	if _roll_recovery_left == 0.0:
@@ -692,9 +693,9 @@ func update_pose(delta: float, velocity: Vector3, normalized_accel: Vector3, vie
 		# At blend-out the right foot is already down. A_Als_Roll locks
 		# the left foot between frames 35 and 36 as it finishes the tuck.
 		contacts.x *= clampf(traversal_time * 30.0 - 35.0, 0.0, 1.0)
-	if _standing_up_weight > 0.0:
+	if standing_up_weight > 0.0:
 		var get_up_locks := Vector2(curves.get_meta("FootLeftLock"), curves.get_meta("FootRightLock"))
-		contacts = contacts.lerp(get_up_locks.clamp(Vector2.ZERO, Vector2.ONE), _standing_up_weight)
+		contacts = contacts.lerp(get_up_locks.clamp(Vector2.ZERO, Vector2.ONE), standing_up_weight)
 	# Capture anchors from the recovered stance or stride, after the landing pose fades.
 	contacts *= 1.0 - smoothstep(0.0, 0.06, maxf(_landing_weight, _flight_weight))
 	var was_moving_smooth := moving_smooth
@@ -1430,7 +1431,7 @@ func reset_pose(view_heading: float) -> void:
 	_roll_sprint_entry = 0.0
 	_sprint_acceleration = 0.0
 	_standing_up_time = -1.0
-	_standing_up_weight = 0.0
+	standing_up_weight = 0.0
 	heading = view_heading
 	_smooth_yaw_target = view_heading
 	_velocity_yaw_target = view_heading

@@ -7,7 +7,7 @@ extends RefCounted
 ## project, so exported builds keep the bindings. Exported builds never run the
 ## plugin, so call ALSInput.ensure() once before the player scene loads — from
 ## an autoload, or from the first scene's _ready(). ensure() is idempotent,
-## runs once per session, and never replaces a binding the project already has.
+## runs once per session, and preserves custom bindings.
 
 ## Collision layer ALS movement probes for walkable geometry. The playground
 ## tags its invisible stair inclines with it.
@@ -18,7 +18,7 @@ const SURFACE_LAYER_NAME := "Character Movement Surfaces"
 ## Event specs are ["key", device, keycode], ["mouse", device, button],
 ## ["joy_button", device, button] and ["joy_axis", device, axis, axis_value].
 ## Controller bindings mirror the ALS defaults: A jump, B roll or sprint,
-## X brace, Y overlay menu, D-pad Left rotation mode, D-pad Up rifle.
+## X ragdoll, Y overlay menu, D-pad Left rotation mode, D-pad Up rifle.
 const ACTIONS: Array[Array] = [
 	["move_forward", 0.2, [
 		["key", 16, KEY_W],
@@ -53,11 +53,14 @@ const ACTIONS: Array[Array] = [
 	]],
 	["respawn", 0.2, [
 		["key", 16, KEY_R],
+		["joy_button", -1, JOY_BUTTON_START],
+	]],
+	["toggle_slomo", 0.2, [
+		["key", 16, KEY_Z],
 		["joy_button", -1, JOY_BUTTON_BACK],
 	]],
 	["release_mouse", 0.2, [
 		["key", 16, KEY_ESCAPE],
-		["joy_button", -1, JOY_BUTTON_START],
 	]],
 	["look_left", 0.2, [
 		["key", 16, KEY_LEFT],
@@ -79,9 +82,13 @@ const ACTIONS: Array[Array] = [
 		["key", 16, KEY_1],
 		["joy_button", -1, JOY_BUTTON_DPAD_LEFT],
 	]],
+	["toggle_ragdoll", 0.2, [
+		["key", 16, KEY_X],
+		["joy_button", -1, JOY_BUTTON_X],
+	]],
 	["brace", 0.2, [
 		["key", 16, KEY_F],
-		["joy_button", 0, JOY_BUTTON_X],
+		["joy_button", -1, JOY_BUTTON_LEFT_SHOULDER],
 	]],
 	["toggle_crouch", 0.2, [
 		["key", 16, KEY_C],
@@ -134,7 +141,13 @@ static func warn_if_not_jolt() -> void:
 
 
 static func _ensure_actions() -> bool:
-	var changed := false
+	var changed := _upgrade_playground_buttons()
+	# Before the ragdoll action existed, controller X buffered a landing roll.
+	if not InputMap.has_action(&"toggle_ragdoll") and InputMap.has_action(&"brace"):
+		var old_brace := _build_event(["joy_button", 0, JOY_BUTTON_X])
+		if InputMap.action_has_event(&"brace", old_brace):
+			InputMap.action_erase_event(&"brace", old_brace)
+			changed = true
 	for entry: Array in ACTIONS:
 		var action := StringName(entry[0])
 		var known: Array = InputMap.action_get_events(action) if InputMap.has_action(action) else []
@@ -149,6 +162,20 @@ static func _ensure_actions() -> bool:
 			known.append(event)
 			changed = true
 	return changed
+
+
+## Older playgrounds shipped View for respawn and Start for mouse capture.
+## Only migrate the original pair when upgrading from before the Slomo action.
+static func _upgrade_playground_buttons() -> bool:
+	if InputMap.has_action(&"toggle_slomo") or not InputMap.has_action(&"respawn") or not InputMap.has_action(&"release_mouse"):
+		return false
+	var view := _build_event(["joy_button", -1, JOY_BUTTON_BACK])
+	var start := _build_event(["joy_button", -1, JOY_BUTTON_START])
+	if not InputMap.action_has_event(&"respawn", view) or not InputMap.action_has_event(&"release_mouse", start):
+		return false
+	InputMap.action_erase_event(&"respawn", view)
+	InputMap.action_erase_event(&"release_mouse", start)
+	return true
 
 
 static func _ensure_settings() -> bool:

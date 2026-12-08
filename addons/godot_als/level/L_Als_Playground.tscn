@@ -574,6 +574,7 @@ transform = Transform3D(-0.70710677, 0, -0.70710677, 0, 1, 0, 0.70710677, 0, -0.
 [node name="Player" parent="PlayerStart" unique_id=1834328210 instance=ExtResource("Player")]
 transform = Transform3D(-0.16010582, 0, 0.9870999, 0, 1, 0, -0.9870999, 0, -0.16010582, 2.3881893, -0.9, 19.649353)
 sprint_steer_degrees_per_second = 120.0
+show_playground_hud = true
 
 [node name="Environment" type="Node3D" parent="." unique_id=143136034]
 

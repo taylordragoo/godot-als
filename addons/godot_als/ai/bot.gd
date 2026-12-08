@@ -52,6 +52,7 @@ func _physics_process(delta: float) -> void:
 	agent.max_speed = speed
 	var direction := _advance_sequence(delta, speed)
 	_advance_locomotion(delta, direction, walking, sprinting, aiming)
+	ragdoll.blend_air_release(delta)
 
 func _advance_sequence(delta: float, speed: float) -> Vector3:
 	_remaining = maxf(0.0, _remaining - delta)

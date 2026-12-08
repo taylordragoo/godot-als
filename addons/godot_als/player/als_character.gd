@@ -1,6 +1,9 @@
 class_name ALSCharacter
 extends CharacterBody3D
 
+const DebugView = preload("debug_view.gd")
+var debug_view: DebugView
+
 enum Overlay { DEFAULT, RIFLE, PISTOL_ONE_HANDED, PISTOL_TWO_HANDED, TORCH, INJURED, BOX, BOW, BINOCULARS }
 enum RotationMode { VIEW_DIRECTION, VELOCITY_DIRECTION, AIMING }
 
@@ -134,6 +137,7 @@ func respawn() -> void:
 	_floor_body = null
 	feet.release_anchors()
 	traversal.reset()
+	locomotion.model.position = Vector3.ZERO
 	_reset_spawn_facing()
 	reset_physics_interpolation()
 
@@ -144,9 +148,13 @@ func _reset_spawn_facing() -> void:
 
 func _advance_ragdoll(delta: float) -> bool:
 	if ragdoll.state == ALSRagdoll.State.INACTIVE:
+		ragdoll.remember_animation(delta)
 		return false
 	_unarmed_look.reset()
-	_skin.stop()
+	if ragdoll.state == ALSRagdoll.State.GETTING_UP:
+		_skin.capture()
+	else:
+		_skin.stop()
 	ragdoll.advance(delta)
 	gait = "Ragdoll" if ragdoll.state == ALSRagdoll.State.SIMULATING else "Getting up"
 	return true
@@ -163,11 +171,13 @@ func _advance_locomotion(delta: float, direction: Vector3, walking: bool, wants_
 	var strength := direction.length()
 	var driven := not direction.is_zero_approx()
 	var requested := _gait_speed(walking, wants_sprint)
+	if debug_view and debug_view.visible:
+		debug_view.track_motion(direction, requested, "Walking" if walking else ("Sprinting" if wants_sprint else "Running"))
 	# ALS limits speed from analog input while acceleration still follows stick strength.
 	var input_speed := maxf(MIN_ANALOG_SPEED, requested * strength)
 	var planar := Vector3(velocity.x, 0, velocity.z)
 	var holding_prop := rifle.equipped or rifle.visible or pistol.equipped or carry_overlay.prop.is_visible_in_tree()
-	if holding_prop or traversal.action == ALSTraversal.Action.MANTLE or locomotion.is_exiting_mantle():
+	if holding_prop or traversal.action == ALSTraversal.Action.MANTLE or locomotion.is_exiting_mantle() or locomotion.is_standing_up():
 		_skin.capture()
 	else:
 		_skin.stop()
@@ -355,11 +365,12 @@ func _advance_locomotion(delta: float, direction: Vector3, walking: bool, wants_
 		rifle.update_pose(delta, view_pitch, yaw, sprint)
 		pistol.update_pose(delta, view_pitch, yaw, sprint)
 		carry_overlay.apply_pose(yaw)
-	if current_overlay() == Overlay.DEFAULT and not locomotion.is_standing_up():
+	if current_overlay() == Overlay.DEFAULT:
 		var look_heading := view_heading
 		if velocity_facing:
 			look_heading = atan2(direction.x, direction.z) if driven else locomotion.heading
-		_unarmed_look.update(delta, 0.0 if velocity_facing else view_pitch, look_heading, locomotion.heading, driven)
+		_unarmed_look.update(delta, 0.0 if velocity_facing else view_pitch, look_heading, locomotion.heading, driven,
+				1.0 - locomotion.standing_up_weight)
 	else:
 		_unarmed_look.reset()
 	if not is_on_floor():
@@ -376,6 +387,17 @@ func _advance_locomotion(delta: float, direction: Vector3, walking: bool, wants_
 		gait = "Run"
 	else:
 		gait = "Sprint"
+
+func toggle_ragdoll() -> void:
+	if ragdoll.state == ALSRagdoll.State.SIMULATING:
+		ragdoll.request_recovery()
+		return
+	var momentum := get_real_velocity() if is_on_floor() else velocity
+	ragdoll.start(momentum, ALSRagdoll.Recovery.MANUAL)
+	traversal.reset()
+	_set_crouched(false)
+	_update_traversal_pose(0.0)
+	gait = "Ragdoll"
 
 func try_impact_ragdoll(impact_speed: float, momentum: Vector3) -> bool:
 	if impact_speed < ALSRagdoll.IMPACT_SPEED:
@@ -416,7 +438,13 @@ func _landing_proximity() -> float:
 	var descent := clampf(-velocity.y, 2.0, 40.0)
 	var distance := remap(descent, 2.0, 40.0, 1.5, 20.0)
 	var travel := Vector3(velocity.x, -descent, velocity.z).normalized() * distance
-	if not test_move(global_transform, travel, _predicted_contact, safe_margin, true):
+	var hit := test_move(global_transform, travel, _predicted_contact, safe_margin, true)
+	if debug_view and debug_view.enabled(DebugView.View.TRACES) and float(locomotion.curves.get_meta("GroundPredictionBlock")) < 0.999:
+		var walkable := hit and _predicted_contact.get_normal().y >= cos(floor_max_angle)
+		var fraction := _predicted_contact.get_travel().dot(travel) / travel.length_squared() if walkable else 1.0
+		debug_view.record(&"landing", DebugView.View.TRACES, _collider.global_transform, travel,
+				clampf(fraction, 0, 1), DebugView.DOWNWARD_SWEEP, _capsule, _predicted_contact.get_position() if walkable else Vector3.INF)
+	if not hit:
 		return 0.0
 	if _predicted_contact.get_normal().y < cos(floor_max_angle):
 		return 0.0

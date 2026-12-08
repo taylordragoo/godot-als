@@ -234,7 +234,9 @@ func update_pose(delta: float, locomotion: ALSLocomotion, local_acceleration: Ve
 	if not grounded:
 		return -1
 	var hips := skeleton.get_bone_global_pose(pelvis)
-	hips.origin.y += hip_offset
+	# The get-up montage owns the legs until locomotion fades back in.
+	var placement_weight := 1.0 - locomotion.traversal_blend if locomotion.traversal_clip in [&"get_up_front", &"get_up_back"] else 1.0
+	hips.origin.y += hip_offset * placement_weight
 	skeleton.set_bone_global_pose(pelvis, hips)
 	var pelvis_y := skeleton.to_global(hips.origin).y
 	for leg in legs:
@@ -245,7 +247,7 @@ func update_pose(delta: float, locomotion: ALSLocomotion, local_acceleration: Ve
 			var ceiling := maxf(hip_offset, pelvis_y - MIN_PELVIS_TO_FOOT_Y - leg.stair_ankle_y)
 			var offset := clampf(leg.floor_offset, hip_offset, ceiling)
 			leg.target.origin.y = lerpf(leg.target.origin.y, leg.stair_ankle_y + offset, plant_weight)
-		_solve_leg(leg, delta, maxf(_step_stride * run_weight, moving_crouch), locomotion.crouch_weight, walk)
+		_solve_leg(leg, delta, maxf(_step_stride * run_weight, moving_crouch), locomotion.crouch_weight, walk, placement_weight)
 		if is_instance_valid(leg.support):
 			leg.last_foot = leg.support.global_transform.affine_inverse() * skeleton.global_transform * skeleton.get_bone_global_pose(leg.foot)
 			leg.has_last_foot = true
@@ -633,8 +635,10 @@ func _tread_height(point: Vector3, fallback: float) -> float:
 	var hit := motor.get_world_3d().direct_space_state.intersect_ray(ray)
 	return hit.position.y if not hit.is_empty() and hit.normal.y >= cos(motor.floor_max_angle) else fallback
 
-func _solve_leg(leg: Leg, delta: float, step_stride := 0.0, crouch := 0.0, walk := 0.0) -> void:
+func _solve_leg(leg: Leg, delta: float, step_stride := 0.0, crouch := 0.0, walk := 0.0, weight := 1.0) -> void:
 	var target := skeleton.global_transform.affine_inverse() * leg.target
+	if weight < 1.0:
+		target = skeleton.get_bone_global_pose(leg.foot).interpolate_with(target, weight)
 	var pole := Vector3.ZERO
 	var stride := 0.0
 	if leg.on_slope:
