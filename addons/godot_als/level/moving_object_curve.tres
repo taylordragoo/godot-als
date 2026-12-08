@@ -1,0 +1,6 @@
+[gd_resource type="Curve" format=3]
+
+[resource]
+resource_name = "CF_Als_MovingObject"
+_data = [Vector2(0, 0), 0.0, 0.0, 0, 0, Vector2(0.375, 0.25), 1.994433, 1.994435, 0, 0, Vector2(0.625, 0.75), 2.019414, 2.019416, 0, 0, Vector2(1, 1), 0.0, 0.0, 0, 0]
+point_count = 4

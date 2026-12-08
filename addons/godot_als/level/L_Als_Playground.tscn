@@ -1,5 +1,7 @@
 [gd_scene format=3 uid="uid://1hd6ampay37e"]
 
+[ext_resource type="Script" path="res://addons/godot_als/level/moving_object.gd" id="moving_object"]
+[ext_resource type="Script" path="res://addons/godot_als/level/rotating_object.gd" id="rotating_object"]
 [ext_resource type="Environment" uid="uid://c48csiiiemkdo" path="res://addons/godot_als/level/L_Als_Playground_data/environment.tres" id="1"]
 [ext_resource type="CameraAttributesPractical" path="res://addons/godot_als/level/L_Als_Playground_data/camera_attributes.tres" id="2"]
 [ext_resource type="ArrayMesh" path="res://addons/godot_als/level/meshes/SM_Als_Wall_2x20.res" id="3"]
@@ -2108,14 +2110,18 @@ mesh = ExtResource("68")
 [node name="Shape" type="CollisionShape3D" parent="Environment_2/Mantling/SM_Als_Cart/Collision" unique_id=934672065]
 shape = ExtResource("69")
 
-[node name="B_Als_MovingObject1" type="MeshInstance3D" parent="Environment_2/Mantling" unique_id=1567066463]
+[node name="B_Als_MovingObject1" type="AnimatableBody3D" parent="Environment_2/Mantling" unique_id=1531144665]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.75, 0, -28.75)
+process_physics_priority = -1
+script = ExtResource("moving_object")
+travel_offset = Vector3(0, 2.75, 0)
+leg_duration = 1.25
+
+[node name="Mesh" type="MeshInstance3D" parent="Environment_2/Mantling/B_Als_MovingObject1" unique_id=1567066463]
 mesh = ExtResource("29")
 surface_material_override/0 = ExtResource("4")
 
-[node name="Collision" type="StaticBody3D" parent="Environment_2/Mantling/B_Als_MovingObject1" unique_id=1531144665]
-
-[node name="Shape" type="CollisionShape3D" parent="Environment_2/Mantling/B_Als_MovingObject1/Collision" unique_id=1234795750]
+[node name="Shape" type="CollisionShape3D" parent="Environment_2/Mantling/B_Als_MovingObject1" unique_id=1234795750]
 shape = SubResource("BoxShape3D_63")
 
 [node name="B_Als_StaticObject42" type="MeshInstance3D" parent="Environment_2/Mantling" unique_id=1479061719]
@@ -2237,14 +2243,16 @@ surface_material_override/0 = ExtResource("30")
 [node name="Shape" type="CollisionShape3D" parent="Environment_2/Mantling/B_Als_StaticObject45/Collision" unique_id=2060111618]
 shape = SubResource("BoxShape3D_110")
 
-[node name="B_Als_RotatingObject" type="MeshInstance3D" parent="Environment_2/Mantling" unique_id=56724364]
+[node name="B_Als_RotatingObject" type="AnimatableBody3D" parent="Environment_2/Mantling" unique_id=462408495]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.5, -0.5, -24)
+process_physics_priority = -1
+script = ExtResource("rotating_object")
+
+[node name="Mesh" type="MeshInstance3D" parent="Environment_2/Mantling/B_Als_RotatingObject" unique_id=56724364]
 mesh = ExtResource("124")
 surface_material_override/0 = ExtResource("125")
 
-[node name="Collision" type="StaticBody3D" parent="Environment_2/Mantling/B_Als_RotatingObject" unique_id=462408495]
-
-[node name="Shape" type="CollisionShape3D" parent="Environment_2/Mantling/B_Als_RotatingObject/Collision" unique_id=1951778214]
+[node name="Shape" type="CollisionShape3D" parent="Environment_2/Mantling/B_Als_RotatingObject" unique_id=1951778214]
 shape = SubResource("BoxShape3D_112")
 
 [node name="B_Als_StaticObject46" type="MeshInstance3D" parent="Environment_2/Mantling" unique_id=1944629931]
@@ -2288,14 +2296,18 @@ surface_material_override/0 = ExtResource("83")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
 shape = SubResource("BoxShape3D_125")
 
-[node name="B_Als_MovingObject2" type="MeshInstance3D" parent="Environment_2/Mantling" unique_id=2057358830]
+[node name="B_Als_MovingObject2" type="AnimatableBody3D" parent="Environment_2/Mantling" unique_id=1959259679]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 19, 0, -28.75)
+process_physics_priority = -1
+script = ExtResource("moving_object")
+travel_offset = Vector3(-6.5, 0, 0)
+leg_duration = 1.75
+
+[node name="Mesh" type="MeshInstance3D" parent="Environment_2/Mantling/B_Als_MovingObject2" unique_id=2057358830]
 mesh = ExtResource("29")
 surface_material_override/0 = ExtResource("4")
 
-[node name="Collision" type="StaticBody3D" parent="Environment_2/Mantling/B_Als_MovingObject2" unique_id=1959259679]
-
-[node name="Shape" type="CollisionShape3D" parent="Environment_2/Mantling/B_Als_MovingObject2/Collision" unique_id=1700192119]
+[node name="Shape" type="CollisionShape3D" parent="Environment_2/Mantling/B_Als_MovingObject2" unique_id=1700192119]
 shape = SubResource("BoxShape3D_130")
 
 [node name="B_Als_StaticObject31" type="MeshInstance3D" parent="Environment_2/Mantling" unique_id=1686937193]
