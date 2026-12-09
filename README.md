@@ -4,17 +4,9 @@ Godot ALS is a GDScript port of [ALS-Refactored](https://github.com/Sixze/ALS-Re
 
 ## Use the addon in your project
 
-1. Copy `addons/godot_als/` into your project's `addons/` directory, preserving the folder name. Enable **Godot ALS** under **Project Settings → Plugins** to set up the movement collision layer. Configure player actions in **Project Settings → Input Map**.
+1. Copy `addons/godot_als/` into your project's `addons/` directory, preserving the folder name. Enable **Godot ALS** under **Project Settings → Plugins** to register its input actions.
 2. Select **Jolt Physics** as the 3D physics engine and enable physics interpolation to match the playground settings.
 3. Instance [player.tscn](addons/godot_als/player/player.tscn) above a floor with collision. The scene includes the animated character, input controller, overlay menu, and shoulder camera. For an NPC, place [bot.tscn](addons/godot_als/ai/bot.tscn) on a navigation mesh and choose its gait and overlay in the Inspector.
-
-## Restore the playground controls
-
-The addon includes an optional [Input Map template](addons/godot_als/input_map.cfg) with the playground’s keyboard, mouse, and controller bindings.
-
-1. Close the Godot editor and open your project’s `project.godot` in a text editor.
-2. Under the existing `[input]` heading, replace or add the action blocks you want from the template. For example, copy the whole `jump={...}` block to restore just Jump. To restore every ALS action, use all the template’s blocks and keep any other project actions. If your project has no `[input]` section, copy the template’s heading along with the blocks.
-3. Save and reopen the project. You can further customize the bindings in **Project Settings → Input Map**.
 
 ## How overlays work
 
