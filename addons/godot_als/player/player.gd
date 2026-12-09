@@ -20,8 +20,6 @@ var _roll_camera_aim := 0.0
 var _unarmed_camera_blend := 0.0
 
 func _ready() -> void:
-	# Bindings the project is missing are added once, so the player works in a
-	# project that never enabled the editor plugin.
 	ALSInput.ensure()
 	overlay_menu.selected.connect(select_overlay)
 	add_to_group(&"als_player")

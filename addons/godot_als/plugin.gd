@@ -1,8 +1,7 @@
 @tool
 extends EditorPlugin
 
-## Registers the ALS input actions and project settings when the addon is
-## enabled, then saves the project so exported builds keep them.
+## Sets up the ALS movement collision layer when the addon is enabled.
 
 
 func _enter_tree() -> void:
